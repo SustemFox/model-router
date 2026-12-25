@@ -42,6 +42,8 @@ type Provider struct {
 	Level         string  `json:"level"` // economy | balanced | expert
 	PriceInPer1M  float64 `json:"price_in_per_1m"`
 	PriceOutPer1M float64 `json:"price_out_per_1m"`
+	Kind          string  `json:"kind,omitempty"` // openai|anthropic|gemini
+	AccountID     string  `json:"-"`
 }
 
 func (p Provider) key() string {
@@ -62,7 +64,8 @@ type Config struct {
 	Listen       string     `json:"listen"`
 	StatsFile    string     `json:"stats_file"`
 	MaxAttempts  int        `json:"max_attempts"`
-	RouterAPIKey string     `json:"router_api_key,omitempty"` // если задан, клиенты должны слать его как Bearer
+	RouterAPIKey string     `json:"router_api_key,omitempty"` // устарело: ключ теперь в хранилище
+	VaultFile    string     `json:"vault_file,omitempty"`
 	Classifier   Classifier `json:"classifier"`
 	Providers    []Provider `json:"providers"`
 }
@@ -214,10 +217,10 @@ func startLevel(alias string, req *chatRequest) (string, bool) {
 
 // candidates возвращает провайдеров для попыток: сначала стартовый уровень
 // (в порядке конфига), затем уровни выше — эскалация.
-func (c *Config) candidates(start string) []Provider {
+func (s *server) candidates(start string) []Provider {
 	var out []Provider
 	for lvl := levelOrder[start]; lvl < len(levelNames); lvl++ {
-		for _, p := range c.Providers {
+		for _, p := range s.providers() {
 			if levelOrder[p.Level] == lvl {
 				out = append(out, p)
 			}
@@ -226,10 +229,11 @@ func (c *Config) candidates(start string) []Provider {
 	return out
 }
 
-func (c *Config) providerByName(name string) *Provider {
-	for i := range c.Providers {
-		if c.Providers[i].Name == name {
-			return &c.Providers[i]
+func (s *server) providerByName(name string) *Provider {
+	provs := s.providers()
+	for i := range provs {
+		if provs[i].Name == name {
+			return &provs[i]
 		}
 	}
 	return nil
@@ -344,9 +348,41 @@ func costOf(p Provider, promptTokens, outputTokens int) float64 {
 // ---------- сервер ----------
 
 type server struct {
-	cfg    *Config
-	client *http.Client
-	stats  *statsWriter
+	cfg      *Config
+	client   *http.Client
+	stats    *statsWriter
+	vault    *Vault
+	sessions map[string]time.Time
+	sessMu   sync.Mutex
+	tunnels  *tunnelManager
+	oauth    map[string]*oauthPending
+	oauthMu  sync.Mutex
+}
+
+// providers: провайдеры из конфига (без секретов, ключи из env) плюс
+// аккаунты из разблокированного хранилища.
+func (s *server) providers() []Provider {
+	out := append([]Provider{}, s.cfg.Providers...)
+	_ = s.vault.withData(false, func(d *vaultData) error {
+		for _, a := range d.Accounts {
+			if a.Enabled && a.Model != "" {
+				out = append(out, a.toProvider())
+			}
+		}
+		return nil
+	})
+	return out
+}
+
+func (s *server) routerKey() string {
+	key := s.cfg.RouterAPIKey
+	_ = s.vault.withData(false, func(d *vaultData) error {
+		if d.RouterKey != "" {
+			key = d.RouterKey
+		}
+		return nil
+	})
+	return key
 }
 
 func newServer(cfg *Config) *server {
@@ -357,7 +393,11 @@ func newServer(cfg *Config) *server {
 				DialContext: (&net.Dialer{Timeout: 15 * time.Second}).DialContext,
 			},
 		},
-		stats: &statsWriter{path: cfg.StatsFile},
+		stats:    &statsWriter{path: cfg.StatsFile},
+		vault:    newVault(cfg.VaultFile),
+		sessions: map[string]time.Time{},
+		tunnels:  newTunnelManager(),
+		oauth:    map[string]*oauthPending{},
 	}
 }
 
@@ -366,6 +406,7 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("/v1/chat/completions", s.handleChat)
 	mux.HandleFunc("/v1/models", s.handleModels)
 	mux.HandleFunc("/stats", s.handleStats)
+	s.registerUI(mux)
 	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, `{"status":"ok"}`)
@@ -382,10 +423,12 @@ func writeJSONError(w http.ResponseWriter, status int, msg string) {
 }
 
 func (s *server) authorized(r *http.Request) bool {
-	if s.cfg.RouterAPIKey == "" {
-		return true
+	key := s.routerKey()
+	if key == "" {
+		// наружу без ключа нельзя: туннель включён, а ключа нет — отказ всем
+		return !s.tunnels.anyRunning()
 	}
-	return r.Header.Get("Authorization") == "Bearer "+s.cfg.RouterAPIKey
+	return r.Header.Get("Authorization") == "Bearer "+key
 }
 
 func (s *server) handleModels(w http.ResponseWriter, r *http.Request) {
@@ -403,7 +446,7 @@ func (s *server) handleModels(w http.ResponseWriter, r *http.Request) {
 		data = append(data, model{a, "model", "model-router"})
 	}
 	seen := map[string]bool{}
-	for _, p := range s.cfg.Providers {
+	for _, p := range s.providers() {
 		if !seen[p.Model] {
 			seen[p.Model] = true
 			data = append(data, model{p.Model, "model", p.Name})
@@ -429,7 +472,7 @@ func (s *server) classifyByModel(req *chatRequest) string {
 	if !s.cfg.Classifier.Enabled {
 		return ""
 	}
-	p := s.cfg.providerByName(s.cfg.Classifier.Provider)
+	p := s.providerByName(s.cfg.Classifier.Provider)
 	if p == nil {
 		return ""
 	}
@@ -493,6 +536,17 @@ type usage struct {
 // tryProvider делает одну попытку. Возвращает true, если ответ отдан клиенту.
 // При стриминге ответ считается отданным, как только пошёл первый байт.
 func (s *server) tryProvider(w http.ResponseWriter, r *http.Request, p Provider, req *chatRequest) (bool, usage, string) {
+	if p.AccountID != "" {
+		if fresh, err := s.refreshAccountIfNeeded(p.AccountID); err == nil && fresh != "" {
+			p.APIKey = fresh
+		}
+	}
+	switch p.Kind {
+	case "anthropic":
+		return s.tryAnthropic(w, r, p, req)
+	case "gemini":
+		return s.tryGemini(w, r, p, req)
+	}
 	payload := make(map[string]any, len(req.raw))
 	for k, v := range req.raw {
 		payload[k] = v
@@ -615,10 +669,10 @@ func (s *server) handleChat(w http.ResponseWriter, r *http.Request) {
 				startLvl = byModel
 			}
 		}
-		cands = s.cfg.candidates(startLvl)
+		cands = s.candidates(startLvl)
 	} else {
 		// прямое имя модели провайдера
-		for _, p := range s.cfg.Providers {
+		for _, p := range s.providers() {
 			if p.Model == req.Model || p.Name == req.Model {
 				cands = append(cands, p)
 			}
@@ -728,12 +782,10 @@ func main() {
 		return
 	}
 
-	if len(cfg.Providers) == 0 {
-		log.Fatalf("в конфиге нет провайдеров")
-	}
 	srv := newServer(cfg)
 	fmt.Printf("model-router слушает http://%s/v1 (алиасы: %s)\n", cfg.Listen, strings.Join(aliases, ", "))
-	fmt.Printf("провайдеров: %d, статистика: %s, сводка: http://%s/stats\n", len(cfg.Providers), cfg.StatsFile, cfg.Listen)
+	fmt.Printf("панель управления: http://%s/ui\n", cfg.Listen)
+	fmt.Printf("провайдеров в конфиге: %d, аккаунты и ключи — в зашифрованном хранилище (панель), статистика: %s\n", len(cfg.Providers), cfg.StatsFile)
 	httpServer := &http.Server{Addr: cfg.Listen, Handler: srv.handler()}
 	log.Fatal(httpServer.ListenAndServe())
 }
