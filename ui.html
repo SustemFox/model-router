@@ -1,204 +1,443 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>model-router — панель</title>
+<title>model-router</title>
 <style>
-body{font-family:system-ui,sans-serif;margin:0;background:#111;color:#eee}
-main{max-width:920px;margin:auto;padding:16px}
-.card{background:#1c1c1e;border:1px solid #333;border-radius:12px;padding:16px;margin:12px 0}
-input,select,button,textarea{background:#2a2a2c;color:#eee;border:1px solid #444;border-radius:8px;padding:9px;margin:4px 0;width:100%;box-sizing:border-box}
-button{background:#0a84ff;border:0;cursor:pointer;width:auto;padding:9px 16px}
-button.ghost{background:#333} .row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
-small{color:#aaa}.warn{color:#ffb340}.err{color:#ff6961}table{width:100%;border-collapse:collapse}
-td,th{border-bottom:1px solid #333;padding:6px;text-align:left;font-size:14px}
-code{background:#000;padding:2px 6px;border-radius:6px;word-break:break-all}
-h2{margin:4px 0 10px}</style></head><body><main>
-<h1>model-router</h1><div id="msg"></div>
+:root{--bg:#0b0b0f;--panel:#15151c;--panel2:#1c1c26;--line:#262633;--text:#f2f2f5;--muted:#9a9aad;--accent:#6c5ce7;--accent2:#00b894;--warn:#ffb340;--err:#ff6961;--radius:14px}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}
+a{color:#8ea6ff}code{background:#000;padding:2px 7px;border-radius:6px;word-break:break-all;font-size:13px}
+small{color:var(--muted)}.warn{color:var(--warn)}.err{color:var(--err)}
+button{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:10px 18px;cursor:pointer;font-size:15px}
+button:hover{filter:brightness(1.15)}button.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+button.small{padding:6px 12px;font-size:13px}button:disabled{opacity:.45;cursor:default}
+input,select,textarea{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:11px;width:100%;font-size:15px;margin:4px 0}
+label{font-size:13px;color:var(--muted);display:block;margin-top:10px}
+details{margin-top:12px}summary{cursor:pointer;color:var(--muted);font-size:14px;padding:6px 0}
+/* каркас: сайдбар слева как в OmniRoute, на телефоне — нижняя навигация */
+#app{display:flex;min-height:100vh}
+nav{width:210px;flex:none;background:var(--panel);border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh}
+nav .logo{font-size:19px;font-weight:700;padding:4px 10px 16px}
+nav .logo span{color:var(--accent)}
+nav button{background:none;color:var(--muted);text-align:left;padding:11px 12px;border-radius:10px;font-size:15px}
+nav button.active{background:var(--panel2);color:var(--text)}
+nav .spacer{flex:1}
+main{flex:1;max-width:880px;margin:0 auto;padding:26px 20px 90px;width:100%}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:0 0 10px}
+.sub{color:var(--muted);margin:0 0 20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin:14px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.pcard{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px;display:flex;flex-direction:column;gap:8px}
+.pcard .head{display:flex;align-items:center;gap:12px}
+.avatar{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:#fff;flex:none}
+.pcard .name{font-weight:600;font-size:16px}.pcard .tag{color:var(--muted);font-size:13px;flex:1}
+.badge{display:inline-block;padding:2px 9px;border-radius:20px;font-size:12px;background:#123528;color:#2ee6a8}
+.badge.off{background:#2a2a33;color:var(--muted)}
+.steps{display:flex;flex-direction:column;gap:0}
+.step{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid var(--line)}
+.step:last-child{border-bottom:0}
+.step .num{width:34px;height:34px;border-radius:50%;background:var(--panel2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;flex:none;font-weight:700}
+.step.done .num{background:var(--accent2);color:#04241b;border-color:transparent}
+.step .body{flex:1}.step .t{font-weight:600}.step .d{color:var(--muted);font-size:14px;margin:2px 0 8px}
+.statgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+.stat .v{font-size:24px;font-weight:700}.stat .k{color:var(--muted);font-size:13px}
+table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--line);padding:7px 6px;text-align:left;font-size:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1}.row>.fix{flex:none}
+#msg{position:sticky;top:0;z-index:5}
+#msg p{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:0 0 14px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.65);display:none;align-items:flex-end;justify-content:center;z-index:10}
+.modal.open{display:flex}
+.sheet{background:var(--panel);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:22px}
+@media(min-width:700px){.modal{align-items:center}.sheet{border-radius:18px}}
+.sheet .close{float:right;background:none;color:var(--muted);font-size:20px;padding:2px 8px}
+.seg{display:flex;background:var(--panel2);border-radius:12px;padding:4px;gap:4px;margin:10px 0}
+.seg button{flex:1;background:none;color:var(--muted);padding:9px 4px;font-size:14px}
+.seg button.active{background:var(--accent);color:#fff}
+.lockwrap{max-width:420px;margin:12vh auto;padding:20px;text-align:center}
+.lockwrap .logo{font-size:30px;font-weight:700}.lockwrap .logo span{color:var(--accent)}
+.endpoint{background:#000;border:1px solid var(--line);border-radius:12px;padding:14px 16px;font-family:ui-monospace,monospace;font-size:15px;display:flex;justify-content:space-between;gap:10px;align-items:center;word-break:break-all}
+@media(max-width:700px){
+ nav{position:fixed;bottom:0;top:auto;left:0;right:0;width:auto;height:auto;flex-direction:row;border-right:0;border-top:1px solid var(--line);padding:6px;z-index:9}
+ nav .logo,nav .spacer{display:none}
+ nav button{flex:1;text-align:center;padding:9px 2px;font-size:12px}
+ main{padding:18px 14px 90px}
+}
+</style></head><body>
 
-<div class="card" id="lockCard">
-<h2 id="lockTitle">Хранилище</h2>
-<p><small id="cryptoInfo"></small></p>
-<input type="password" id="password" placeholder="Мастер-пароль (длинная фраза)">
-<div class="row"><button id="unlockBtn">Разблокировать</button>
-<button id="createBtn" class="ghost">Создать хранилище</button></div>
-<p><small>Пароль восстановить нельзя: потеряешь — ключи в хранилище не достать.
-Экспорт зашифрованного файла — в настройках после входа.</small></p>
-</div>
-
-<div id="panel" style="display:none">
-<div class="card"><h2>Статистика</h2><div id="stats"></div>
-<p><small id="pricesInfo"></small></p>
-<button id="pricesBtn" class="ghost">Обновить цены из интернета</button>
-<h3>Журнал запросов</h3><div id="journal"></div></div>
-
-<div class="card"><h2>Аккаунты и подписки</h2><div id="accounts"></div>
-<h3>Добавить / изменить</h3>
-<select id="preset"></select>
-<select id="type">
-<option value="api_key">API-ключ</option>
-<option value="oauth">Подписка по OAuth (где провайдер официально поддерживает)</option>
-<option value="session_token">Токен сессии вручную</option></select>
-<p class="warn" id="typeWarn" style="display:none"></p>
-<div class="row"><input id="name" placeholder="Имя аккаунта">
-<select id="level"><option>economy</option><option>balanced</option><option>expert</option></select></div>
-<input id="base_url" placeholder="Base URL">
-<input id="model" placeholder="Модель">
-<input id="secret" type="password" placeholder="Ключ API / токен (пусто = не менять)">
-<div class="row"><input id="price_in" type="number" step="any" placeholder="Цена вход / 1M">
-<input id="price_out" type="number" step="any" placeholder="Цена выход / 1M"></div>
-<div id="oauthFields" style="display:none">
-<label>Профиль клиента</label>
-<select id="client_profile"></select>
-<p><small id="profileNote"></small></p>
-<div id="oauthManual">
-<input id="client_id" placeholder="OAuth client_id">
-<input id="authorize_url" placeholder="OAuth authorize URL">
-<input id="token_url" placeholder="OAuth token URL">
-<input id="scope" placeholder="OAuth scope (необязательно)">
-<input id="redirect_uri" placeholder="Redirect URI (необязательно)">
-</div>
-<div class="row"><input id="paste_code" placeholder="Код со страницы провайдера (Claude)">
-<button id="pasteBtn" class="ghost">Подтвердить код</button></div>
-<div id="deviceInfo"></div>
-</div>
-<input id="proxy_url" placeholder="Прокси только этого аккаунта: socks5://логин:пароль@хост:порт или http://хост:порт (пусто = не менять/без прокси)">
-<p><small id="proxyInfo"></small></p>
-<button id="proxyCheckBtn" class="ghost">Проверить прокси</button><br>
-<label><input type="checkbox" id="enabled" checked style="width:auto"> Включён</label><br>
-<button id="saveAcc">Сохранить аккаунт</button>
-<button id="oauthBtn" class="ghost" style="display:none">Подключить подписку (OAuth)</button>
-</div>
-
-<div class="card"><h2>Доступ снаружи (серый IP → публичный адрес)</h2>
-<p class="warn">Открытый наружу роутер обязательно с ключом доступа, иначе любой
-потратит твой баланс. При включении туннеля ключ сгенерируется сам, если его нет.</p>
-<div id="tunnels"></div>
-<p><small id="tailscaleInfo"></small></p>
-<input id="ngrok_token" type="password" placeholder="Токен ngrok (сохранится в хранилище)">
-<button id="saveNgrok" class="ghost">Сохранить токен ngrok</button>
+<div id="lockScreen" class="lockwrap" style="display:none">
+ <div class="logo">model<span>-router</span></div>
+ <p class="sub" id="lockSub">Введи мастер-пароль, чтобы открыть хранилище аккаунтов</p>
+ <input type="password" id="password" placeholder="Мастер-пароль" autocomplete="current-password">
+ <button id="unlockBtn" style="width:100%;margin-top:8px">Открыть</button>
+ <button id="createBtn" style="width:100%;margin-top:8px;display:none">Создать хранилище</button>
+ <p><small id="cryptoInfo"></small></p>
+ <p><small>Пароль восстановить нельзя: потеряешь — ключи в хранилище не достать.</small></p>
 </div>
 
-<div class="card"><h2>Настройки и хранилище</h2>
-<p><small id="cryptoInfo2"></small></p>
-<div class="row"><button id="genKey">Сгенерировать ключ доступа к роутеру</button>
-<button id="lockBtn" class="ghost">Заблокировать хранилище</button></div>
-<div id="genKeyOut"></div>
-<div class="row"><input id="idle" type="number" placeholder="Автоблокировка, минут (0 = никогда)">
-<button id="saveIdle" class="ghost">Сохранить</button></div>
-<h3>Смена мастер-пароля</h3>
-<div class="row"><input id="oldPw" type="password" placeholder="Текущий пароль">
-<input id="newPw" type="password" placeholder="Новый пароль"></div>
-<button id="changePw" class="ghost">Сменить пароль</button>
-<h3>Экспорт / импорт</h3>
-<button id="exportBtn" class="ghost">Скачать зашифрованное хранилище</button>
-<input type="file" id="importFile">
-<input id="importPw" type="password" placeholder="Пароль импортируемого хранилища">
-<button id="importBtn" class="ghost">Импортировать</button>
-</div>
-</div></main>
+<div id="app" style="display:none">
+<nav>
+ <div class="logo">model<span>-router</span></div>
+ <button data-screen="home" class="active">Главная</button>
+ <button data-screen="providers">Провайдеры</button>
+ <button data-screen="connect">Подключить</button>
+ <button data-screen="stats">Статистика</button>
+ <button data-screen="outside">Доступ снаружи</button>
+ <button data-screen="settings">Настройки</button>
+ <div class="spacer"></div>
+ <button id="lockBtn">Заблокировать</button>
+</nav>
+<main>
+<div id="msg"></div>
+
+<section id="screen-home">
+ <h1>Главная</h1><p class="sub" id="homeSub">Один адрес для всех моделей: роутер сам выбирает дешёвую или сильную.</p>
+ <div class="card"><h2>Быстрый старт</h2><div class="steps" id="steps"></div></div>
+ <div class="statgrid" id="homeStats"></div>
+ <div class="card"><h2>Твои аккаунты</h2><div id="homeAccounts"></div></div>
+</section>
+
+<section id="screen-providers" style="display:none">
+ <h1>Провайдеры</h1><p class="sub">Нажми «Подключить» на карточке — дальше одна кнопка входа или вставка ключа. Сложные поля спрятаны в расширенных настройках аккаунта.</p>
+ <div class="grid" id="providerGrid"></div>
+ <h2 style="margin-top:26px">Подключённые аккаунты</h2>
+ <div id="accounts"></div>
+</section>
+
+<section id="screen-connect" style="display:none">
+ <h1>Подключить клиент</h1><p class="sub">Укажи этот адрес в DSH, Codex CLI или другом клиенте вместо адреса провайдера.</p>
+ <div class="card"><h2>Адрес роутера</h2>
+  <div class="endpoint"><span id="endpointUrl"></span><button class="ghost small fix" id="copyEndpoint">Копировать</button></div>
+  <p><small>Модель в клиенте: <code>auto</code> — роутер сам выберет. Или вручную: <code>economy</code> (дёшево), <code>balanced</code>, <code>expert</code> (сильно), <code>auto-code</code>, <code>auto-kernel</code>.</small></p>
+  <p><small id="routerKeyInfo"></small></p>
+ </div>
+ <div class="card"><h2>Как настроить</h2>
+  <p><b>DSH / Codex CLI / любой OpenAI-клиент:</b> Base URL — адрес выше, API key — любой (или ключ доступа роутера, если задан), модель — <code>auto</code>.</p>
+  <p><small>Проверка из терминала:</small></p>
+  <div class="endpoint"><span id="curlExample"></span><button class="ghost small fix" id="copyCurl">Копировать</button></div>
+ </div>
+</section>
+
+<section id="screen-stats" style="display:none">
+ <h1>Статистика</h1><p class="sub">Сколько запросов, куда ушли и сколько стоили.</p>
+ <div class="statgrid" id="statsGrid"></div>
+ <div class="card"><h2>Цены моделей</h2><p><small id="pricesInfo"></small></p>
+ <button id="pricesBtn" class="ghost">Обновить цены из интернета</button></div>
+ <div class="card"><h2>Журнал запросов</h2><div id="journal"></div></div>
+</section>
+
+<section id="screen-outside" style="display:none">
+ <h1>Доступ снаружи</h1><p class="sub">Серый IP → публичный адрес через туннель, как в OmniRoute: Cloudflare, ngrok или Tailscale.</p>
+ <div class="card">
+  <p class="warn">Открытый наружу роутер обязательно с ключом доступа, иначе любой потратит твой баланс. При включении туннеля ключ сгенерируется сам, если его нет, и покажется один раз.</p>
+  <div id="tunnels"></div>
+  <p><small id="tailscaleInfo"></small></p>
+  <details><summary>Токен ngrok</summary>
+   <input id="ngrok_token" type="password" placeholder="Токен ngrok (сохранится в зашифрованное хранилище)">
+   <button id="saveNgrok" class="ghost">Сохранить токен</button>
+  </details>
+ </div>
+</section>
+
+<section id="screen-settings" style="display:none">
+ <h1>Настройки</h1><p class="sub">Хранилище, ключ доступа и резервная копия.</p>
+ <div class="card"><h2>Ключ доступа к роутеру</h2>
+  <p><small>Нужен клиентам снаружи и если хочешь закрыть API от других программ на этом компьютере.</small></p>
+  <button id="genKey">Сгенерировать новый ключ</button><div id="genKeyOut" style="margin-top:10px"></div>
+ </div>
+ <div class="card"><h2>Хранилище</h2>
+  <p><small id="cryptoInfo2"></small></p>
+  <label>Автоблокировка, минут (0 = никогда)</label>
+  <div class="row"><input id="idle" type="number"><button id="saveIdle" class="ghost fix">Сохранить</button></div>
+  <details><summary>Смена мастер-пароля</summary>
+   <input id="oldPw" type="password" placeholder="Текущий пароль">
+   <input id="newPw" type="password" placeholder="Новый пароль">
+   <button id="changePw" class="ghost">Сменить пароль</button>
+  </details>
+  <details><summary>Экспорт / импорт зашифрованного хранилища</summary>
+   <button id="exportBtn" class="ghost">Скачать хранилище</button>
+   <input type="file" id="importFile">
+   <input id="importPw" type="password" placeholder="Пароль импортируемого хранилища">
+   <button id="importBtn" class="ghost">Импортировать</button>
+  </details>
+ </div>
+</section>
+</main></div>
+
+<div class="modal" id="accModal"><div class="sheet">
+ <button class="close" id="accClose">✕</button>
+ <div class="head" style="display:flex;gap:12px;align-items:center">
+  <div class="avatar" id="accAvatar">P</div>
+  <div><div class="name" id="accTitle" style="font-weight:700;font-size:18px"></div>
+  <small id="accTag"></small></div>
+ </div>
+ <div class="seg" id="typeSeg">
+  <button data-type="oauth">Подписка</button>
+  <button data-type="api_key">API-ключ</button>
+  <button data-type="session_token">Токен</button>
+ </div>
+ <p class="warn" id="typeWarn" style="display:none"></p>
+ <div id="oauthBox" style="display:none">
+  <p><small>Вход в браузере, значения уже заполнены. Токен сохранится в зашифрованное хранилище.</small></p>
+  <div id="deviceInfo"></div>
+  <div id="pasteBox" style="display:none">
+   <input id="paste_code" placeholder="Код со страницы провайдера">
+   <button id="pasteBtn" class="ghost">Подтвердить код</button>
+  </div>
+ </div>
+ <div id="secretBox">
+  <label id="secretLabel">Ключ API</label>
+  <input id="secret" type="password" placeholder="Вставь ключ">
+ </div>
+ <label>Модель</label>
+ <input id="model">
+ <label>Уровень: куда роутер будет отправлять эту модель</label>
+ <div class="seg" id="levelSeg">
+  <button data-level="economy">Economy · дёшево</button>
+  <button data-level="balanced">Balanced</button>
+  <button data-level="expert">Expert · сильно</button>
+ </div>
+ <details id="advanced"><summary>Расширенные настройки</summary>
+  <label>Имя аккаунта</label><input id="name">
+  <label>Base URL</label><input id="base_url">
+  <div class="row">
+   <div><label>Цена вход / 1M</label><input id="price_in" type="number" step="any"></div>
+   <div><label>Цена выход / 1M</label><input id="price_out" type="number" step="any"></div>
+  </div>
+  <p><small>Цены подставляются из таблицы цен автоматически, если оставить пустыми.</small></p>
+  <div id="oauthAdvanced">
+   <label>Профиль клиента</label><select id="client_profile"></select>
+   <p><small id="profileNote"></small></p>
+   <div id="oauthManual">
+    <label>OAuth client_id</label><input id="client_id">
+    <label>Authorize URL</label><input id="authorize_url">
+    <label>Token URL</label><input id="token_url">
+    <label>Scope</label><input id="scope">
+    <label>Redirect URI</label><input id="redirect_uri">
+   </div>
+  </div>
+  <label>Прокси только этого аккаунта</label>
+  <input id="proxy_url" placeholder="socks5://логин:пароль@хост:порт или http://хост:порт">
+  <p><small id="proxyInfo"></small></p>
+  <button id="proxyCheckBtn" class="ghost small">Проверить прокси</button>
+  <label><input type="checkbox" id="enabled" checked style="width:auto"> Аккаунт включён</label>
+ </details>
+ <div class="row" style="margin-top:18px">
+  <button id="saveAcc" class="fix" style="flex:2">Сохранить</button>
+  <button id="oauthBtn" class="fix" style="flex:2;display:none">Войти по подписке</button>
+ </div>
+</div></div>
+
 <script>
 const $=id=>document.getElementById(id);
-let state=null, editId="";
+let state=null,accounts=[],editId="",curPreset=null,curType="api_key",curLevel="economy";
 async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET",
  headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
  const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error?.message||r.status);return d}
-function msg(t,cls=""){$("msg").innerHTML=t?`<p class="${cls}">${t}</p>`:""}
-async function loadState(){state=await api("/api/ui/state");
- const c=state.crypto,txt=`Шифрование хранилища: ${c.kdf} (${c.kdf_params}) + ${c.cipher}; ${c.pq_wrap}. ${c.note}.`;
- $("cryptoInfo").textContent=txt;$("cryptoInfo2").textContent=txt;
- $("lockTitle").textContent=state.vault_exists?"Хранилище заблокировано":"Создай хранилище";
- $("unlockBtn").style.display=state.vault_exists?"":"none";
- $("createBtn").style.display=state.vault_exists?"none":"";
- const sel=$("preset");sel.innerHTML=state.presets.map(p=>`<option value="${p.id}">${p.name}</option>`).join("");
- $("client_profile").innerHTML=state.oauth_profiles.map(p=>`<option value="${p.id}">${p.name}</option>`).join("");
- applyPreset();applyProfile();
- const pr=state.prices;$("pricesInfo").textContent=`Цены моделей: ${pr.source}, обновлены ${pr.updated}, моделей в таблице: ${pr.models}. Стоимость считается в USD по этим ценам; бесплатные модели — 0.`;
- if(state.vault_unlocked){$("lockCard").style.display="none";$("panel").style.display="";refresh()}
+function msg(t,cls=""){$("msg").innerHTML=t?`<p class="${cls}">${t}</p>`:"";
+ if(t)setTimeout(()=>{if($("msg").textContent===t)$("msg").innerHTML=""},9000)}
+function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+function presetOf(id){return state.presets.find(p=>p.id===id)||state.presets[state.presets.length-1]}
+function show(screen){
+ document.querySelectorAll("nav button[data-screen]").forEach(b=>b.classList.toggle("active",b.dataset.screen===screen));
+ ["home","providers","connect","stats","outside","settings"].forEach(s=>$("screen-"+s).style.display=s===screen?"":"none");
+ window.scrollTo(0,0);
 }
-function applyPreset(){const p=state.presets.find(x=>x.id===$("preset").value);
- if(p){$("base_url").value=p.base_url;$("model").placeholder="Модель, например "+p.model_hint}}
-$("preset").onchange=applyPreset;
-function applyProfile(){const p=state.oauth_profiles.find(x=>x.id===$("client_profile").value);
- if(!p)return;$("profileNote").textContent=(p.note||"")+" Готовые значения подставятся сами, вручную вводить client_id не надо.";
- const manual=p.flow==="manual";$("oauthManual").style.display=manual?"":"none";
- if(!manual){$("client_id").value=p.client_id||"";$("authorize_url").value=p.authorize_url||"";
-  $("token_url").value=p.token_url||"";$("scope").value=p.scope||"";$("redirect_uri").value=p.redirect_uri||""}}
-$("client_profile").onchange=applyProfile;
-$("pricesBtn").onclick=async()=>{try{const d=await api("/api/ui/prices/update",{});
- msg("Цены обновлены из интернета, моделей: "+d.models);loadState()}catch(e){msg(e.message,"err")}};
-$("pasteBtn").onclick=async()=>{try{await api("/api/ui/oauth/paste",{code:$("paste_code").value});
- msg("Подписка подключена");refresh()}catch(e){msg(e.message,"err")}};
-$("type").onchange=()=>{const t=$("type").value;
- $("typeWarn").style.display=t!=="api_key"?"":"none";
- $("typeWarn").textContent=state?state.oauth_warning:"";
- $("oauthFields").style.display=t==="oauth"?"":"none";
- $("oauthBtn").style.display=t==="oauth"?"":"none";
- $("secret").style.display=t==="oauth"?"none":""};
+document.querySelectorAll("nav button[data-screen]").forEach(b=>b.onclick=()=>show(b.dataset.screen));
+
+async function loadState(){
+ state=await api("/api/ui/state");
+ const c=state.crypto,txt=`Хранилище шифруется: ${c.kdf} (${c.kdf_params}) + ${c.cipher}; ${c.pq_wrap}. ${c.note}.`;
+ $("cryptoInfo").textContent=txt;$("cryptoInfo2").textContent=txt;
+ if(!state.vault_unlocked){
+  $("lockScreen").style.display="";$("app").style.display="none";
+  $("lockSub").textContent=state.vault_exists?
+   "Введи мастер-пароль, чтобы открыть хранилище аккаунтов":
+   "Придумай мастер-пароль — им зашифруются все ключи и аккаунты";
+  $("unlockBtn").style.display=state.vault_exists?"":"none";
+  $("createBtn").style.display=state.vault_exists?"none":"";
+  return;
+ }
+ $("lockScreen").style.display="none";$("app").style.display="";
+ $("client_profile").innerHTML=state.oauth_profiles.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join("");
+ const pr=state.prices;
+ $("pricesInfo").textContent=`Источник: ${pr.source}, обновлены ${pr.updated}, моделей в таблице: ${pr.models}. Стоимость считается в USD; бесплатные модели — 0.`;
+ const ep="http://"+state.listen+"/v1";
+ $("endpointUrl").textContent=ep;
+ $("curlExample").textContent=`curl ${ep}/chat/completions -H "Content-Type: application/json" -d '{"model":"auto","messages":[{"role":"user","content":"привет"}]}'`;
+ await refresh();
+}
 $("unlockBtn").onclick=async()=>{try{await api("/api/ui/unlock",{password:$("password").value});msg("");loadState()}catch(e){msg(e.message,"err")}};
 $("createBtn").onclick=async()=>{try{await api("/api/ui/create",{password:$("password").value});msg("Хранилище создано");loadState()}catch(e){msg(e.message,"err")}};
+$("password").onkeydown=e=>{if(e.key==="Enter")($("unlockBtn").style.display==="none"?$("createBtn"):$("unlockBtn")).click()};
 $("lockBtn").onclick=async()=>{await api("/api/ui/lock",{});location.reload()};
-async function refresh(){
- const st=await api("/api/ui/stats"),s=st.summary;
- $("stats").innerHTML=`Запросов: ${s.requests} (успешных ${s.successes}, ошибок ${s.failures})<br>
- Стоимость: ${s.total_cost.toFixed(6)} · на expert было бы ${s.expert_cost_estimate.toFixed(6)} ·
- сэкономлено ${s.saved_vs_expert.toFixed(6)}<br>`+
- Object.entries(s.count_by_level||{}).map(([k,v])=>`${k}: ${v}`).join(" · ");
- $("journal").innerHTML="<table><tr><th>Время</th><th>Алиас</th><th>Провайдер/модель</th><th>Токены</th><th>Стоимость</th></tr>"+
- (st.journal||[]).slice().reverse().map(r=>`<tr><td>${r.time||""}</td><td>${r.alias}</td>
- <td>${r.provider||""}/${r.model||""}${r.success?"":" ❌"}</td>
- <td>${r.prompt_tokens||0}+${r.output_tokens||0}</td><td>${(r.cost||0).toFixed(6)}</td></tr>`).join("")+"</table>";
- const acc=await api("/api/ui/accounts");
- $("accounts").innerHTML=acc.accounts.length?"<table><tr><th>Имя</th><th>Тип</th><th>Модель</th><th>Уровень</th><th></th></tr>"+
- acc.accounts.map(a=>`<tr><td>${a.name}</td><td>${a.type}</td><td>${a.model}</td><td>${a.level}</td>
- <td><button class="ghost" onclick="editAcc('${a.id}')">Изменить</button>
- <button class="ghost" onclick="delAcc('${a.id}')">Удалить</button></td></tr>`).join("")+"</table>"
- :"<p><small>Аккаунтов пока нет. Добавь первый ниже: пресеты economy/balanced/expert задаются уровнем аккаунта.</small></p>";
- window._acc=acc.accounts;
- const t=await api("/api/ui/tunnels");
- $("tailscaleInfo").textContent=t.tailscale+(t.router_key_set?" · ключ доступа задан":" · ключа доступа пока нет");
- $("tunnels").innerHTML=t.tunnels.map(x=>`<p><b>${x.kind}</b>: ${x.running?"включён":"выключен"}
- ${x.url?`— <code>${x.url}</code>`:""} ${x.note?`<small>${x.note}</small>`:""}
- <button class="ghost" onclick="tunnel('${x.kind}',${x.running})">${x.running?"Выключить":"Включить"}</button></p>`).join("");
+
+function accCard(a){
+ const p=presetOf(a.preset);
+ return `<div class="pcard"><div class="head">
+  <div class="avatar" style="background:${p.color}">${esc(p.icon)}</div>
+  <div><div class="name">${esc(a.name)}</div><small>${esc(a.model)} · ${esc(a.level)}</small></div>
+  <span class="badge ${a.enabled?"":"off"}" style="margin-left:auto">${a.enabled?"включён":"выключен"}</span></div>
+  <div class="tag">${a.type==="oauth"?"Подписка":a.type==="session_token"?"Токен сессии":"API-ключ"}${a.proxy_set?" · через прокси":""}</div>
+  <div class="row"><button class="ghost small" onclick="editAcc('${a.id}')">Настроить</button>
+  <button class="ghost small" onclick="delAcc('${a.id}')">Удалить</button></div></div>`;
 }
-window.editAcc=id=>{const a=window._acc.find(x=>x.id===id);if(!a)return;editId=id;
- $("preset").value=a.preset;$("type").value=a.type;$("type").onchange();
- $("name").value=a.name;$("level").value=a.level;$("base_url").value=a.base_url;
- $("model").value=a.model;$("price_in").value=a.price_in_per_1m;$("price_out").value=a.price_out_per_1m;
- if(a.client_profile){$("client_profile").value=a.client_profile;applyProfile()}
- $("client_id").value=a.client_id||$("client_id").value;$("authorize_url").value=a.authorize_url||$("authorize_url").value;
- $("token_url").value=a.token_url||$("token_url").value;$("scope").value=a.scope||$("scope").value;
- $("redirect_uri").value=a.redirect_uri||$("redirect_uri").value;
- $("enabled").checked=a.enabled;$("proxy_url").value="";
- $("proxyInfo").textContent=a.proxy_set?("Прокси задан: "+a.proxy+" (пароль хранится в зашифрованном хранилище и не показывается)"):"Прокси не задан";
- msg("Редактируешь аккаунт "+a.name)};
+async function refresh(){
+ const acc=await api("/api/ui/accounts");accounts=acc.accounts;
+ const st=await api("/api/ui/stats"),s=st.summary;
+ const hasAcc=accounts.length>0;
+ const steps=[
+  {done:true,t:"Хранилище открыто",d:"Ключи и аккаунты лежат в зашифрованном хранилище."},
+  {done:hasAcc,t:"Добавь аккаунт провайдера",d:hasAcc?`Подключено аккаунтов: ${accounts.length}.`:"Выбери карточку провайдера и войди по подписке или вставь API-ключ.",
+   btn:hasAcc?"":"Выбрать провайдера",go:"providers"},
+  {done:false,t:"Подключи клиент",d:"Укажи адрес роутера и модель auto в DSH, Codex CLI или другом клиенте.",
+   btn:"Показать адрес",go:"connect"}];
+ $("steps").innerHTML=steps.map((x,i)=>`<div class="step ${x.done?"done":""}">
+  <div class="num">${x.done?"✓":i+1}</div><div class="body">
+  <div class="t">${x.t}</div><div class="d">${x.d}</div>
+  ${x.btn?`<button class="small" onclick="show('${x.go}')">${x.btn}</button>`:""}</div></div>`).join("");
+ const statCards=[
+  [s.requests,"запросов всего"],
+  ["$"+s.total_cost.toFixed(4),"потрачено"],
+  ["$"+s.saved_vs_expert.toFixed(4),"сэкономлено против expert"],
+  [accounts.filter(a=>a.enabled).length,"аккаунтов включено"]];
+ const statHTML=statCards.map(([v,k])=>`<div class="stat"><div class="v">${v}</div><div class="k">${k}</div></div>`).join("");
+ $("homeStats").innerHTML=statHTML;$("statsGrid").innerHTML=statHTML;
+ $("homeAccounts").innerHTML=hasAcc?`<div class="grid">${accounts.map(accCard).join("")}</div>`
+  :`<p><small>Пока пусто.</small></p><button onclick="show('providers')">Подключить первого провайдера</button>`;
+ $("accounts").innerHTML=hasAcc?`<div class="grid">${accounts.map(accCard).join("")}</div>`
+  :`<p><small>Аккаунтов пока нет — выбери провайдера выше.</small></p>`;
+ $("providerGrid").innerHTML=state.presets.map(p=>{
+  const n=accounts.filter(a=>a.preset===p.id).length;
+  return `<div class="pcard"><div class="head">
+   <div class="avatar" style="background:${p.color}">${esc(p.icon)}</div>
+   <div class="name">${esc(p.name)}</div>
+   ${n?`<span class="badge" style="margin-left:auto">подключён${n>1?" ×"+n:""}</span>`:""}</div>
+   <div class="tag">${esc(p.tagline)}</div>
+   <button onclick="openAdd('${p.id}')">${n?"Добавить ещё":"Подключить"}</button></div>`}).join("");
+ $("journal").innerHTML=(st.journal||[]).length?
+  "<table><tr><th>Время</th><th>Модель клиента</th><th>Куда ушёл</th><th>Токены</th><th>Стоимость</th></tr>"+
+  st.journal.slice().reverse().map(r=>`<tr><td>${esc((r.time||"").replace("T"," ").slice(0,16))}</td><td>${esc(r.alias)}</td>
+  <td>${esc(r.provider||"")}/${esc(r.model||"")}${r.success?"":" ❌"}</td>
+  <td>${r.prompt_tokens||0}+${r.output_tokens||0}</td><td>$${(r.cost||0).toFixed(6)}</td></tr>`).join("")+"</table>"
+  :"<p><small>Запросов ещё не было.</small></p>";
+ const t=await api("/api/ui/tunnels");
+ $("routerKeyInfo").textContent=t.router_key_set?
+  "Ключ доступа к роутеру задан: клиенты должны слать его как API key.":
+  "Ключа доступа нет: локально подойдёт любой API key. Для доступа снаружи ключ сгенерируется сам.";
+ $("tailscaleInfo").textContent=t.tailscale+(t.router_key_set?" · ключ доступа задан":" · ключа доступа пока нет");
+ $("tunnels").innerHTML=t.tunnels.map(x=>`<div class="row" style="padding:10px 0;border-bottom:1px solid var(--line)">
+  <div><b>${esc(x.kind)}</b> <span class="badge ${x.running?"":"off"}">${x.running?"включён":"выключен"}</span>
+  ${x.url?`<br><code>${esc(x.url)}/v1</code>`:""}${x.note?`<br><small>${esc(x.note)}</small>`:""}</div>
+  <button class="ghost small fix" onclick="tunnel('${x.kind}',${x.running})">${x.running?"Выключить":"Включить"}</button></div>`).join("");
+}
+window.show=show;
 window.delAcc=async id=>{if(confirm("Удалить аккаунт?")){await api("/api/ui/accounts/delete",{id});refresh()}};
 window.tunnel=async(kind,running)=>{try{
  if(running){await api("/api/ui/tunnels/stop",{kind})}
  else{const d=await api("/api/ui/tunnels/start",{kind});
   if(d.generated_key)msg("Сгенерирован ключ доступа к роутеру, сохрани его: "+d.generated_key,"warn");
-  if(d.tunnel?.url)msg("Публичный адрес: "+d.tunnel.url+" — клиенты снаружи: Base URL "+d.tunnel.url+"/v1 и ключ доступа как API key","warn")}
+  if(d.tunnel?.url)msg("Публичный адрес: "+d.tunnel.url+"/v1 — ключ доступа указывай как API key","warn")}
  refresh()}catch(e){msg(e.message,"err")}};
-$("saveAcc").onclick=async()=>{try{const p=state.presets.find(x=>x.id===$("preset").value);
- const d=await api("/api/ui/accounts",{id:editId,name:$("name").value,preset:$("preset").value,
- type:$("type").value,kind:p?p.kind:"openai",base_url:$("base_url").value,model:$("model").value,
- level:$("level").value,secret:$("secret").value,client_id:$("client_id").value,
- client_profile:$("client_profile").value,authorize_url:$("authorize_url").value,
- scope:$("scope").value,redirect_uri:$("redirect_uri").value,
- token_url:$("token_url").value,proxy_url:$("proxy_url").value,price_in_per_1m:parseFloat($("price_in").value)||0,
- price_out_per_1m:parseFloat($("price_out").value)||0,enabled:$("enabled").checked});
- editId=d.id;msg("Аккаунт сохранён в зашифрованное хранилище");refresh()}catch(e){msg(e.message,"err")}};
-$("oauthBtn").onclick=async()=>{try{if(!editId){msg("Сначала сохрани аккаунт, потом подключай OAuth","err");return}
+
+/* --- мастер добавления аккаунта: минимум полей, сложное в «Расширенных» --- */
+function setType(t){curType=t;
+ document.querySelectorAll("#typeSeg button").forEach(b=>b.classList.toggle("active",b.dataset.type===t));
+ $("oauthBox").style.display=t==="oauth"?"":"none";
+ $("secretBox").style.display=t==="oauth"?"none":"";
+ $("oauthBtn").style.display=t==="oauth"?"":"none";
+ $("saveAcc").textContent=t==="oauth"?"Сохранить без входа":"Сохранить";
+ $("secretLabel").textContent=t==="session_token"?"Токен сессии":"Ключ API";
+ $("typeWarn").style.display=t!=="api_key"?"":"none";
+ $("typeWarn").textContent=state?state.oauth_warning:"";
+}
+function setLevel(l){curLevel=l;
+ document.querySelectorAll("#levelSeg button").forEach(b=>b.classList.toggle("active",b.dataset.level===l));}
+document.querySelectorAll("#typeSeg button").forEach(b=>b.onclick=()=>setType(b.dataset.type));
+document.querySelectorAll("#levelSeg button").forEach(b=>b.onclick=()=>setLevel(b.dataset.level));
+function applyProfile(){const p=state.oauth_profiles.find(x=>x.id===$("client_profile").value);
+ if(!p)return;$("profileNote").textContent=(p.note?p.note+". ":"")+"Готовые значения подставляются сами.";
+ $("oauthManual").style.display=p.flow==="manual"?"":"none";
+ if(p.flow!=="manual"){$("client_id").value=p.client_id||"";$("authorize_url").value=p.authorize_url||"";
+  $("token_url").value=p.token_url||"";$("scope").value=p.scope||"";$("redirect_uri").value=p.redirect_uri||""}
+ $("pasteBox").style.display=p.flow==="code_paste"?"":"none";}
+$("client_profile").onchange=applyProfile;
+function openModal(){$("accModal").classList.add("open")}
+function closeModal(){$("accModal").classList.remove("open")}
+$("accClose").onclick=closeModal;
+$("accModal").onclick=e=>{if(e.target===$("accModal"))closeModal()};
+window.openAdd=presetId=>{
+ const p=presetOf(presetId);curPreset=p;editId="";
+ $("accAvatar").textContent=p.icon;$("accAvatar").style.background=p.color;
+ $("accTitle").textContent=p.name;$("accTag").textContent=p.tagline;
+ $("name").value=p.name;$("base_url").value=p.base_url;$("model").value=p.model_default||"";
+ $("model").placeholder=p.model_hint?"Например "+p.model_hint:"Имя модели";
+ $("secret").value="";$("proxy_url").value="";$("proxyInfo").textContent="";
+ $("price_in").value="";$("price_out").value="";$("enabled").checked=true;
+ $("deviceInfo").innerHTML="";$("advanced").open=p.id==="custom";
+ if(p.oauth_profile)$("client_profile").value=p.oauth_profile;
+ applyProfile();
+ setType(p.oauth_profile?"oauth":"api_key");
+ setLevel(p.id==="plusvibe"?"economy":"balanced");
+ openModal();
+};
+window.editAcc=id=>{const a=accounts.find(x=>x.id===id);if(!a)return;
+ const p=presetOf(a.preset);curPreset=p;editId=id;
+ $("accAvatar").textContent=p.icon;$("accAvatar").style.background=p.color;
+ $("accTitle").textContent=a.name;$("accTag").textContent=p.name;
+ $("name").value=a.name;$("base_url").value=a.base_url;$("model").value=a.model;
+ $("secret").value="";$("secret").placeholder=a.secret_masked?"Ключ задан, пусто = не менять":"Вставь ключ";
+ $("price_in").value=a.price_in_per_1m||"";$("price_out").value=a.price_out_per_1m||"";
+ $("proxy_url").value="";
+ $("proxyInfo").textContent=a.proxy_set?("Прокси задан: "+a.proxy+" (пароль в хранилище, не показывается; пусто = не менять)"):"Прокси не задан";
+ $("enabled").checked=a.enabled;$("deviceInfo").innerHTML="";$("advanced").open=false;
+ if(a.client_profile)$("client_profile").value=a.client_profile;
+ applyProfile();
+ if(a.client_id)$("client_id").value=a.client_id;
+ if(a.authorize_url)$("authorize_url").value=a.authorize_url;
+ if(a.token_url)$("token_url").value=a.token_url;
+ if(a.scope)$("scope").value=a.scope;
+ if(a.redirect_uri)$("redirect_uri").value=a.redirect_uri;
+ setType(a.type);setLevel(a.level);
+ openModal();
+};
+async function saveAccount(){
+ const d=await api("/api/ui/accounts",{id:editId,name:$("name").value||curPreset.name,
+  preset:curPreset.id,type:curType,kind:curPreset.kind,base_url:$("base_url").value,
+  model:$("model").value,level:curLevel,secret:$("secret").value,
+  client_id:$("client_id").value,client_profile:$("client_profile").value,
+  authorize_url:$("authorize_url").value,scope:$("scope").value,
+  redirect_uri:$("redirect_uri").value,token_url:$("token_url").value,
+  proxy_url:$("proxy_url").value,
+  price_in_per_1m:parseFloat($("price_in").value)||0,
+  price_out_per_1m:parseFloat($("price_out").value)||0,enabled:$("enabled").checked});
+ editId=d.id;return d;
+}
+$("saveAcc").onclick=async()=>{try{await saveAccount();closeModal();
+ msg("Аккаунт сохранён в зашифрованное хранилище");refresh()}catch(e){msg(e.message,"err")}};
+$("oauthBtn").onclick=async()=>{try{
  if(!confirm(state.oauth_warning+" Продолжить?"))return;
+ await saveAccount();
  const d=await api("/api/ui/oauth/start",{account_id:editId});
- if(d.flow==="device"){$("deviceInfo").innerHTML=`Открой <a href="${d.verification_uri}" target="_blank">${d.verification_uri}</a> и введи код <code>${d.user_code}</code>. Жду подтверждения…`;
+ if(d.flow==="device"){
+  $("deviceInfo").innerHTML=`<p>Открой <a href="${esc(d.verification_uri)}" target="_blank">${esc(d.verification_uri)}</a> и введи код <code>${esc(d.user_code)}</code>. Жду подтверждения…</p>`;
   const iv=setInterval(async()=>{try{const p=await api("/api/ui/oauth/device-poll",{device_id:d.device_id});
-   if(p.done){clearInterval(iv);msg("Подписка подключена");refresh()}}catch(e){clearInterval(iv);msg(e.message,"err")}},5000);return}
- msg(d.flow==="code_paste"?"Войди в открывшейся вкладке, потом вставь показанный код в поле выше и нажми «Подтвердить код»":"Redirect URI: "+d.redirect_uri,"warn");
- window.open(d.authorize_url,"_blank")}catch(e){msg(e.message,"err")}};
+   if(p.done){clearInterval(iv);closeModal();msg("Подписка подключена");refresh()}}
+   catch(e){clearInterval(iv);msg(e.message,"err")}},5000);return}
+ window.open(d.authorize_url,"_blank");
+ msg(d.flow==="code_paste"?"Войди в открывшейся вкладке, потом вставь показанный код в поле в карточке аккаунта":"Войди в открывшейся вкладке — дальше всё само","warn");
+}catch(e){msg(e.message,"err")}};
+$("pasteBtn").onclick=async()=>{try{await api("/api/ui/oauth/paste",{code:$("paste_code").value});
+ closeModal();msg("Подписка подключена");refresh()}catch(e){msg(e.message,"err")}};
 $("proxyCheckBtn").onclick=async()=>{try{const d=await api("/api/ui/proxy/check",
  {proxy_url:$("proxy_url").value,account_id:editId});msg("Прокси "+d.proxy+" работает: "+d.result)}catch(e){msg(e.message,"err")}};
+
+/* --- прочее --- */
+$("copyEndpoint").onclick=()=>{navigator.clipboard?.writeText($("endpointUrl").textContent);msg("Адрес скопирован")};
+$("copyCurl").onclick=()=>{navigator.clipboard?.writeText($("curlExample").textContent);msg("Команда скопирована")};
+$("pricesBtn").onclick=async()=>{try{const d=await api("/api/ui/prices/update",{});
+ msg("Цены обновлены из интернета, моделей: "+d.models);loadState()}catch(e){msg(e.message,"err")}};
 $("saveNgrok").onclick=async()=>{await api("/api/ui/settings",{ngrok_token:$("ngrok_token").value});msg("Токен ngrok сохранён в хранилище")};
 $("genKey").onclick=async()=>{const d=await api("/api/ui/settings",{generate_key:true});
- $("genKeyOut").innerHTML="Ключ доступа (показывается один раз): <code>"+d.generated_key+"</code>"};
+ $("genKeyOut").innerHTML="Ключ доступа (показывается один раз): <code>"+esc(d.generated_key)+"</code>";refresh()};
 $("saveIdle").onclick=async()=>{await api("/api/ui/settings",{idle_lock_min:parseInt($("idle").value)||0});msg("Сохранено")};
 $("changePw").onclick=async()=>{try{await api("/api/ui/change-password",{old:$("oldPw").value,new:$("newPw").value});msg("Пароль сменён")}catch(e){msg(e.message,"err")}};
 $("exportBtn").onclick=()=>location.href="/api/ui/export";
