@@ -9,7 +9,7 @@ OpenAI endpoint, а роутер сам выбирает, какая модел�
 
 - `model-router.exe` — Windows x64
 - `model-router-linux` — Linux x64
-- `model-router-arm64` — Linux arm64 (Redmi Note 4X и другие ARM)
+- `model-router-arm64` — Linux arm64 (телефоны и другие ARM-устройства)
 
 ## Быстрый старт
 
@@ -92,7 +92,7 @@ OpenAI endpoint, а роутер сам выбирает, какая модел�
 Цены и модели в примере — плейсхолдеры, проверь актуальные у провайдеров
 и замени balanced/expert на свои.
 
-## Redmi Note 4X (круглосуточно)
+## Телефон как сервер (круглосуточно)
 
 Вариант с Termux:
 
