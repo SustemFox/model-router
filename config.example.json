@@ -30,8 +30,8 @@
             "level": "balanced",
             "model": "deepseek/deepseek-v4-pro-0813",
             "name": "plusvibe-balanced",
-            "price_in_per_1m": 0.0,
-            "price_out_per_1m": 0.0
+            "price_in_per_1m": 1.32,
+            "price_out_per_1m": 3.96
         },
         {
             "api_key_env": "PLUSVIBE_API_KEY",
@@ -39,8 +39,8 @@
             "level": "expert",
             "model": "gpt-6.2-sol",
             "name": "plusvibe-expert",
-            "price_in_per_1m": 0.0,
-            "price_out_per_1m": 0.0
+            "price_in_per_1m": 2,
+            "price_out_per_1m": 10
         }
     ],
     "router_api_key": "",
