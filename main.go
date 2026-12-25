@@ -42,7 +42,8 @@ type Provider struct {
 	Level         string  `json:"level"` // economy | balanced | expert
 	PriceInPer1M  float64 `json:"price_in_per_1m"`
 	PriceOutPer1M float64 `json:"price_out_per_1m"`
-	Kind          string  `json:"kind,omitempty"` // openai|anthropic|gemini
+	Kind          string  `json:"kind,omitempty"`      // openai|anthropic|gemini
+	ProxyURL      string  `json:"proxy_url,omitempty"` // прокси только этого провайдера; пароль — только в хранилище аккаунта
 	AccountID     string  `json:"-"`
 }
 
@@ -357,12 +358,21 @@ type server struct {
 	tunnels  *tunnelManager
 	oauth    map[string]*oauthPending
 	oauthMu  sync.Mutex
+	prices   *priceTable
+	device   map[string]*devicePending
 }
 
 // providers: провайдеры из конфига (без секретов, ключи из env) плюс
 // аккаунты из разблокированного хранилища.
 func (s *server) providers() []Provider {
 	out := append([]Provider{}, s.cfg.Providers...)
+	for i := range out {
+		if out[i].PriceInPer1M == 0 && out[i].PriceOutPer1M == 0 && s.prices != nil {
+			if p, ok := s.prices.lookup(out[i].Model); ok {
+				out[i].PriceInPer1M, out[i].PriceOutPer1M = p.In, p.Out
+			}
+		}
+	}
 	_ = s.vault.withData(false, func(d *vaultData) error {
 		for _, a := range d.Accounts {
 			if a.Enabled && a.Model != "" {
@@ -371,6 +381,13 @@ func (s *server) providers() []Provider {
 		}
 		return nil
 	})
+	for i := range out {
+		if out[i].PriceInPer1M == 0 && out[i].PriceOutPer1M == 0 && s.prices != nil {
+			if p, ok := s.prices.lookup(out[i].Model); ok {
+				out[i].PriceInPer1M, out[i].PriceOutPer1M = p.In, p.Out
+			}
+		}
+	}
 	return out
 }
 
@@ -398,6 +415,8 @@ func newServer(cfg *Config) *server {
 		sessions: map[string]time.Time{},
 		tunnels:  newTunnelManager(),
 		oauth:    map[string]*oauthPending{},
+		prices:   loadPrices("prices.json"),
+		device:   map[string]*devicePending{},
 	}
 }
 
@@ -503,7 +522,11 @@ func (s *server) classifyByModel(req *chatRequest) string {
 	}
 	ctx, cancel := context.WithTimeout(httpReq.Context(), 20*time.Second)
 	defer cancel()
-	resp, err := s.client.Do(httpReq.WithContext(ctx))
+	cl, cerr := s.clientFor(p.ProxyURL)
+	if cerr != nil {
+		return ""
+	}
+	resp, err := cl.Do(httpReq.WithContext(ctx))
 	if err != nil {
 		return ""
 	}
@@ -570,9 +593,13 @@ func (s *server) tryProvider(w http.ResponseWriter, r *http.Request, p Provider,
 		httpReq.Header.Set("Authorization", "Bearer "+k)
 	}
 
-	resp, err := s.client.Do(httpReq)
+	cl, cerr := s.clientFor(p.ProxyURL)
+	if cerr != nil {
+		return false, usage{}, cerr.Error()
+	}
+	resp, err := cl.Do(httpReq)
 	if err != nil {
-		return false, usage{}, err.Error()
+		return false, usage{}, fmt.Sprintf("%s: %v", p.Name, err)
 	}
 	defer resp.Body.Close()
 
