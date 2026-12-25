@@ -26,6 +26,8 @@ h2{margin:4px 0 10px}</style></head><body><main>
 
 <div id="panel" style="display:none">
 <div class="card"><h2>Статистика</h2><div id="stats"></div>
+<p><small id="pricesInfo"></small></p>
+<button id="pricesBtn" class="ghost">Обновить цены из интернета</button>
 <h3>Журнал запросов</h3><div id="journal"></div></div>
 
 <div class="card"><h2>Аккаунты и подписки</h2><div id="accounts"></div>
@@ -35,9 +37,7 @@ h2{margin:4px 0 10px}</style></head><body><main>
 <option value="api_key">API-ключ</option>
 <option value="oauth">Подписка по OAuth (где провайдер официально поддерживает)</option>
 <option value="session_token">Токен сессии вручную</option></select>
-<p class="warn" id="typeWarn" style="display:none">Внимание: использование подписки через
-неофициальный токен сессии может нарушать правила провайдера и привести к блокировке
-аккаунта. Официальный путь — API-ключ или OAuth, где он есть.</p>
+<p class="warn" id="typeWarn" style="display:none"></p>
 <div class="row"><input id="name" placeholder="Имя аккаунта">
 <select id="level"><option>economy</option><option>balanced</option><option>expert</option></select></div>
 <input id="base_url" placeholder="Base URL">
@@ -46,11 +46,23 @@ h2{margin:4px 0 10px}</style></head><body><main>
 <div class="row"><input id="price_in" type="number" step="any" placeholder="Цена вход / 1M">
 <input id="price_out" type="number" step="any" placeholder="Цена выход / 1M"></div>
 <div id="oauthFields" style="display:none">
+<label>Профиль клиента</label>
+<select id="client_profile"></select>
+<p><small id="profileNote"></small></p>
+<div id="oauthManual">
 <input id="client_id" placeholder="OAuth client_id">
 <input id="authorize_url" placeholder="OAuth authorize URL">
 <input id="token_url" placeholder="OAuth token URL">
 <input id="scope" placeholder="OAuth scope (необязательно)">
+<input id="redirect_uri" placeholder="Redirect URI (необязательно)">
 </div>
+<div class="row"><input id="paste_code" placeholder="Код со страницы провайдера (Claude)">
+<button id="pasteBtn" class="ghost">Подтвердить код</button></div>
+<div id="deviceInfo"></div>
+</div>
+<input id="proxy_url" placeholder="Прокси только этого аккаунта: socks5://логин:пароль@хост:порт или http://хост:порт (пусто = не менять/без прокси)">
+<p><small id="proxyInfo"></small></p>
+<button id="proxyCheckBtn" class="ghost">Проверить прокси</button><br>
 <label><input type="checkbox" id="enabled" checked style="width:auto"> Включён</label><br>
 <button id="saveAcc">Сохранить аккаунт</button>
 <button id="oauthBtn" class="ghost" style="display:none">Подключить подписку (OAuth)</button>
@@ -97,14 +109,27 @@ async function loadState(){state=await api("/api/ui/state");
  $("unlockBtn").style.display=state.vault_exists?"":"none";
  $("createBtn").style.display=state.vault_exists?"none":"";
  const sel=$("preset");sel.innerHTML=state.presets.map(p=>`<option value="${p.id}">${p.name}</option>`).join("");
- applyPreset();
+ $("client_profile").innerHTML=state.oauth_profiles.map(p=>`<option value="${p.id}">${p.name}</option>`).join("");
+ applyPreset();applyProfile();
+ const pr=state.prices;$("pricesInfo").textContent=`Цены моделей: ${pr.source}, обновлены ${pr.updated}, моделей в таблице: ${pr.models}. Стоимость считается в USD по этим ценам; бесплатные модели — 0.`;
  if(state.vault_unlocked){$("lockCard").style.display="none";$("panel").style.display="";refresh()}
 }
 function applyPreset(){const p=state.presets.find(x=>x.id===$("preset").value);
  if(p){$("base_url").value=p.base_url;$("model").placeholder="Модель, например "+p.model_hint}}
 $("preset").onchange=applyPreset;
+function applyProfile(){const p=state.oauth_profiles.find(x=>x.id===$("client_profile").value);
+ if(!p)return;$("profileNote").textContent=(p.note||"")+" Готовые значения подставятся сами, вручную вводить client_id не надо.";
+ const manual=p.flow==="manual";$("oauthManual").style.display=manual?"":"none";
+ if(!manual){$("client_id").value=p.client_id||"";$("authorize_url").value=p.authorize_url||"";
+  $("token_url").value=p.token_url||"";$("scope").value=p.scope||"";$("redirect_uri").value=p.redirect_uri||""}}
+$("client_profile").onchange=applyProfile;
+$("pricesBtn").onclick=async()=>{try{const d=await api("/api/ui/prices/update",{});
+ msg("Цены обновлены из интернета, моделей: "+d.models);loadState()}catch(e){msg(e.message,"err")}};
+$("pasteBtn").onclick=async()=>{try{await api("/api/ui/oauth/paste",{code:$("paste_code").value});
+ msg("Подписка подключена");refresh()}catch(e){msg(e.message,"err")}};
 $("type").onchange=()=>{const t=$("type").value;
- $("typeWarn").style.display=t==="session_token"?"":"none";
+ $("typeWarn").style.display=t!=="api_key"?"":"none";
+ $("typeWarn").textContent=state?state.oauth_warning:"";
  $("oauthFields").style.display=t==="oauth"?"":"none";
  $("oauthBtn").style.display=t==="oauth"?"":"none";
  $("secret").style.display=t==="oauth"?"none":""};
@@ -138,7 +163,13 @@ window.editAcc=id=>{const a=window._acc.find(x=>x.id===id);if(!a)return;editId=i
  $("preset").value=a.preset;$("type").value=a.type;$("type").onchange();
  $("name").value=a.name;$("level").value=a.level;$("base_url").value=a.base_url;
  $("model").value=a.model;$("price_in").value=a.price_in_per_1m;$("price_out").value=a.price_out_per_1m;
- $("enabled").checked=a.enabled;msg("Редактируешь аккаунт "+a.name)};
+ if(a.client_profile){$("client_profile").value=a.client_profile;applyProfile()}
+ $("client_id").value=a.client_id||$("client_id").value;$("authorize_url").value=a.authorize_url||$("authorize_url").value;
+ $("token_url").value=a.token_url||$("token_url").value;$("scope").value=a.scope||$("scope").value;
+ $("redirect_uri").value=a.redirect_uri||$("redirect_uri").value;
+ $("enabled").checked=a.enabled;$("proxy_url").value="";
+ $("proxyInfo").textContent=a.proxy_set?("Прокси задан: "+a.proxy+" (пароль хранится в зашифрованном хранилище и не показывается)"):"Прокси не задан";
+ msg("Редактируешь аккаунт "+a.name)};
 window.delAcc=async id=>{if(confirm("Удалить аккаунт?")){await api("/api/ui/accounts/delete",{id});refresh()}};
 window.tunnel=async(kind,running)=>{try{
  if(running){await api("/api/ui/tunnels/stop",{kind})}
@@ -150,12 +181,21 @@ $("saveAcc").onclick=async()=>{try{const p=state.presets.find(x=>x.id===$("prese
  const d=await api("/api/ui/accounts",{id:editId,name:$("name").value,preset:$("preset").value,
  type:$("type").value,kind:p?p.kind:"openai",base_url:$("base_url").value,model:$("model").value,
  level:$("level").value,secret:$("secret").value,client_id:$("client_id").value,
- token_url:$("token_url").value,price_in_per_1m:parseFloat($("price_in").value)||0,
+ client_profile:$("client_profile").value,authorize_url:$("authorize_url").value,
+ scope:$("scope").value,redirect_uri:$("redirect_uri").value,
+ token_url:$("token_url").value,proxy_url:$("proxy_url").value,price_in_per_1m:parseFloat($("price_in").value)||0,
  price_out_per_1m:parseFloat($("price_out").value)||0,enabled:$("enabled").checked});
  editId=d.id;msg("Аккаунт сохранён в зашифрованное хранилище");refresh()}catch(e){msg(e.message,"err")}};
 $("oauthBtn").onclick=async()=>{try{if(!editId){msg("Сначала сохрани аккаунт, потом подключай OAuth","err");return}
- const d=await api("/api/ui/oauth/start",{account_id:editId,authorize_url:$("authorize_url").value,scope:$("scope").value});
- msg("Redirect URI для провайдера: "+d.redirect_uri);location.href=d.authorize_url}catch(e){msg(e.message,"err")}};
+ if(!confirm(state.oauth_warning+" Продолжить?"))return;
+ const d=await api("/api/ui/oauth/start",{account_id:editId});
+ if(d.flow==="device"){$("deviceInfo").innerHTML=`Открой <a href="${d.verification_uri}" target="_blank">${d.verification_uri}</a> и введи код <code>${d.user_code}</code>. Жду подтверждения…`;
+  const iv=setInterval(async()=>{try{const p=await api("/api/ui/oauth/device-poll",{device_id:d.device_id});
+   if(p.done){clearInterval(iv);msg("Подписка подключена");refresh()}}catch(e){clearInterval(iv);msg(e.message,"err")}},5000);return}
+ msg(d.flow==="code_paste"?"Войди в открывшейся вкладке, потом вставь показанный код в поле выше и нажми «Подтвердить код»":"Redirect URI: "+d.redirect_uri,"warn");
+ window.open(d.authorize_url,"_blank")}catch(e){msg(e.message,"err")}};
+$("proxyCheckBtn").onclick=async()=>{try{const d=await api("/api/ui/proxy/check",
+ {proxy_url:$("proxy_url").value,account_id:editId});msg("Прокси "+d.proxy+" работает: "+d.result)}catch(e){msg(e.message,"err")}};
 $("saveNgrok").onclick=async()=>{await api("/api/ui/settings",{ngrok_token:$("ngrok_token").value});msg("Токен ngrok сохранён в хранилище")};
 $("genKey").onclick=async()=>{const d=await api("/api/ui/settings",{generate_key:true});
  $("genKeyOut").innerHTML="Ключ доступа (показывается один раз): <code>"+d.generated_key+"</code>"};
