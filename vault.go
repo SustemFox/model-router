@@ -61,28 +61,34 @@ func CryptoInfo() map[string]any {
 }
 
 type Account struct {
-	ID        string  `json:"id"`
-	Name      string  `json:"name"`
-	Preset    string  `json:"preset"` // openai|anthropic|xai|gemini|deepseek|glm|plusvibe|custom
-	Type      string  `json:"type"`   // api_key|oauth|session_token
-	Kind      string  `json:"kind"`   // openai|anthropic|gemini — формат API
-	BaseURL   string  `json:"base_url"`
-	Model     string  `json:"model"`
-	Level     string  `json:"level"`
-	Secret    string  `json:"secret,omitempty"` // ключ API или access token
-	Refresh   string  `json:"refresh,omitempty"`
-	TokenURL  string  `json:"token_url,omitempty"`
-	ClientID  string  `json:"client_id,omitempty"`
-	ExpiresAt int64   `json:"expires_at,omitempty"`
-	PriceIn   float64 `json:"price_in_per_1m"`
-	PriceOut  float64 `json:"price_out_per_1m"`
-	Enabled   bool    `json:"enabled"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Preset   string `json:"preset"` // openai|anthropic|xai|gemini|deepseek|glm|plusvibe|custom
+	Type     string `json:"type"`   // api_key|oauth|session_token
+	Kind     string `json:"kind"`   // openai|anthropic|gemini — формат API
+	BaseURL  string `json:"base_url"`
+	Model    string `json:"model"`
+	Level    string `json:"level"`
+	Secret   string `json:"secret,omitempty"` // ключ API или access token
+	Refresh  string `json:"refresh,omitempty"`
+	TokenURL string `json:"token_url,omitempty"`
+	ClientID string `json:"client_id,omitempty"`
+	// профиль OAuth-клиента: claude-code|codex|grok|dsh|custom|...
+	ClientProfile string  `json:"client_profile,omitempty"`
+	AuthorizeURL  string  `json:"authorize_url,omitempty"`
+	Scope         string  `json:"scope,omitempty"`
+	RedirectURI   string  `json:"redirect_uri,omitempty"`
+	ProxyURL      string  `json:"proxy_url,omitempty"` // с паролем, только в зашифрованном хранилище
+	ExpiresAt     int64   `json:"expires_at,omitempty"`
+	PriceIn       float64 `json:"price_in_per_1m"`
+	PriceOut      float64 `json:"price_out_per_1m"`
+	Enabled       bool    `json:"enabled"`
 }
 
 func (a Account) toProvider() Provider {
 	return Provider{Name: a.Name, BaseURL: a.BaseURL, APIKey: a.Secret, Model: a.Model,
 		Level: a.Level, PriceInPer1M: a.PriceIn, PriceOutPer1M: a.PriceOut,
-		Kind: a.Kind, AccountID: a.ID}
+		Kind: a.Kind, AccountID: a.ID, ProxyURL: a.ProxyURL}
 }
 
 // публичное представление аккаунта: секрет никогда не отдаётся в UI
@@ -94,7 +100,11 @@ func (a Account) public() map[string]any {
 	return map[string]any{"id": a.ID, "name": a.Name, "preset": a.Preset, "type": a.Type,
 		"kind": a.Kind, "base_url": a.BaseURL, "model": a.Model, "level": a.Level,
 		"secret_masked": masked, "has_refresh": a.Refresh != "", "expires_at": a.ExpiresAt,
-		"price_in_per_1m": a.PriceIn, "price_out_per_1m": a.PriceOut, "enabled": a.Enabled}
+		"price_in_per_1m": a.PriceIn, "price_out_per_1m": a.PriceOut, "enabled": a.Enabled,
+		"client_profile": a.ClientProfile, "client_id": a.ClientID,
+		"authorize_url": a.AuthorizeURL, "token_url": a.TokenURL, "scope": a.Scope,
+		"redirect_uri": a.RedirectURI,
+		"proxy":        maskProxy(a.ProxyURL), "proxy_set": a.ProxyURL != ""}
 }
 
 type vaultData struct {
