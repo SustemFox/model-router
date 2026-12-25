@@ -787,14 +787,15 @@ func main() {
 	}
 	fs := flag.NewFlagSet("model-router", flag.ExitOnError)
 	configPath := fs.String("config", "config.json", "путь к конфигу")
+	noBrowser := fs.Bool("no-browser", false, "не открывать панель в браузере при запуске")
 	fs.Parse(args)
 
 	if _, err := os.Stat(*configPath); os.IsNotExist(err) && cmd == "serve" {
-		// первый запуск: кладём пример конфига рядом
+		// первый запуск: кладём пример конфига рядом и сразу стартуем,
+		// аккаунты добавляются в панели, а не правкой конфига
 		if err := os.WriteFile(*configPath, exampleConfig, 0o600); err == nil {
 			abs, _ := filepath.Abs(*configPath)
-			fmt.Printf("Создан конфиг %s — впиши своих провайдеров и ключи (или переменные окружения) и запусти снова.\n", abs)
-			return
+			fmt.Printf("Первый запуск: создан конфиг %s\n", abs)
 		}
 	}
 	cfg, err := loadConfig(*configPath)
@@ -812,7 +813,12 @@ func main() {
 	srv := newServer(cfg)
 	fmt.Printf("model-router слушает http://%s/v1 (алиасы: %s)\n", cfg.Listen, strings.Join(aliases, ", "))
 	fmt.Printf("панель управления: http://%s/ui\n", cfg.Listen)
+	fmt.Println("Добавить аккаунт: открой панель, создай хранилище и нажми «Добавить аккаунт».")
 	fmt.Printf("провайдеров в конфиге: %d, аккаунты и ключи — в зашифрованном хранилище (панель), статистика: %s\n", len(cfg.Providers), cfg.StatsFile)
+	fmt.Println("Не закрывай это окно, пока роутер нужен. Остановка — Ctrl+C.")
+	if !*noBrowser {
+		go openBrowser("http://" + cfg.Listen + "/ui")
+	}
 	httpServer := &http.Server{Addr: cfg.Listen, Handler: srv.handler()}
 	log.Fatal(httpServer.ListenAndServe())
 }
