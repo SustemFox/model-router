@@ -102,7 +102,11 @@ func (s *server) tryAnthropic(w http.ResponseWriter, r *http.Request, p Provider
 			httpReq.Header.Set("Authorization", "Bearer "+k)
 		}
 	}
-	resp, err := s.client.Do(httpReq)
+	cl, cerr := s.clientFor(p.ProxyURL)
+	if cerr != nil {
+		return false, usage{}, cerr.Error()
+	}
+	resp, err := cl.Do(httpReq)
 	if err != nil {
 		return false, usage{}, err.Error()
 	}
@@ -212,7 +216,11 @@ func (s *server) tryGemini(w http.ResponseWriter, r *http.Request, p Provider, r
 	if k := p.key(); k != "" {
 		httpReq.Header.Set("x-goog-api-key", k)
 	}
-	resp, err := s.client.Do(httpReq)
+	cl, cerr := s.clientFor(p.ProxyURL)
+	if cerr != nil {
+		return false, usage{}, cerr.Error()
+	}
+	resp, err := cl.Do(httpReq)
 	if err != nil {
 		return false, usage{}, err.Error()
 	}
