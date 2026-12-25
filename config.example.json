@@ -1,0 +1,48 @@
+{
+    "classifier": {
+        "enabled": false,
+        "provider": "deepseek"
+    },
+    "listen": "127.0.0.1:8317",
+    "max_attempts": 4,
+    "providers": [
+        {
+            "api_key_env": "DEEPSEEK_API_KEY",
+            "base_url": "https://api.deepseek.com/v1",
+            "level": "economy",
+            "model": "deepseek-chat",
+            "name": "deepseek",
+            "price_in_per_1m": 0.27,
+            "price_out_per_1m": 1.1
+        },
+        {
+            "api_key_env": "GLM_API_KEY",
+            "base_url": "https://open.bigmodel.cn/api/paas/v4",
+            "level": "economy",
+            "model": "glm-4-flash",
+            "name": "glm",
+            "price_in_per_1m": 0.0,
+            "price_out_per_1m": 0.0
+        },
+        {
+            "api_key_env": "BALANCED_API_KEY",
+            "base_url": "https://api.example.com/v1",
+            "level": "balanced",
+            "model": "example-balanced-model",
+            "name": "balanced-example",
+            "price_in_per_1m": 3.0,
+            "price_out_per_1m": 15.0
+        },
+        {
+            "api_key_env": "EXPERT_API_KEY",
+            "base_url": "https://api.example.com/v1",
+            "level": "expert",
+            "model": "example-expert-model",
+            "name": "expert-example",
+            "price_in_per_1m": 15.0,
+            "price_out_per_1m": 75.0
+        }
+    ],
+    "router_api_key": "",
+    "stats_file": "stats.jsonl"
+}
