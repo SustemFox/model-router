@@ -90,13 +90,15 @@ table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--li
 
 <section id="screen-home">
  <h1>Главная</h1><p class="sub" id="homeSub">Один адрес для всех моделей: роутер сам выбирает дешёвую или сильную.</p>
+ <button onclick="show('providers')" style="width:100%;padding:16px;font-size:17px;margin-bottom:6px">＋ Добавить аккаунт</button>
  <div class="card"><h2>Быстрый старт</h2><div class="steps" id="steps"></div></div>
  <div class="statgrid" id="homeStats"></div>
  <div class="card"><h2>Твои аккаунты</h2><div id="homeAccounts"></div></div>
 </section>
 
 <section id="screen-providers" style="display:none">
- <h1>Провайдеры</h1><p class="sub">Нажми «Подключить» на карточке — дальше одна кнопка входа или вставка ключа. Сложные поля спрятаны в расширенных настройках аккаунта.</p>
+ <h1>Провайдеры</h1><p class="sub">Выбери провайдера и нажми «Подключить» на его карточке — дальше одна кнопка входа или вставка ключа. Сложные поля спрятаны в расширенных настройках аккаунта.</p>
+ <button onclick="openAdd('custom')" style="width:100%;padding:16px;font-size:17px;margin-bottom:14px">＋ Добавить аккаунт</button>
  <div class="grid" id="providerGrid"></div>
  <h2 style="margin-top:26px">Подключённые аккаунты</h2>
  <div id="accounts"></div>
@@ -287,7 +289,7 @@ async function refresh(){
  const steps=[
   {done:true,t:"Хранилище открыто",d:"Ключи и аккаунты лежат в зашифрованном хранилище."},
   {done:hasAcc,t:"Добавь аккаунт провайдера",d:hasAcc?`Подключено аккаунтов: ${accounts.length}.`:"Выбери карточку провайдера и войди по подписке или вставь API-ключ.",
-   btn:hasAcc?"":"Выбрать провайдера",go:"providers"},
+   btn:hasAcc?"":"Добавить аккаунт",go:"providers"},
   {done:false,t:"Подключи клиент",d:"Укажи адрес роутера и модель auto в DSH, Codex CLI или другом клиенте.",
    btn:"Показать адрес",go:"connect"}];
  $("steps").innerHTML=steps.map((x,i)=>`<div class="step ${x.done?"done":""}">
@@ -302,7 +304,7 @@ async function refresh(){
  const statHTML=statCards.map(([v,k])=>`<div class="stat"><div class="v">${v}</div><div class="k">${k}</div></div>`).join("");
  $("homeStats").innerHTML=statHTML;$("statsGrid").innerHTML=statHTML;
  $("homeAccounts").innerHTML=hasAcc?`<div class="grid">${accounts.map(accCard).join("")}</div>`
-  :`<p><small>Пока пусто.</small></p><button onclick="show('providers')">Подключить первого провайдера</button>`;
+  :`<p><small>Пока пусто.</small></p><button onclick="show('providers')">＋ Добавить аккаунт</button>`;
  $("accounts").innerHTML=hasAcc?`<div class="grid">${accounts.map(accCard).join("")}</div>`
   :`<p><small>Аккаунтов пока нет — выбери провайдера выше.</small></p>`;
  $("providerGrid").innerHTML=state.presets.map(p=>{
