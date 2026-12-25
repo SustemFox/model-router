@@ -1,0 +1,169 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>model-router — панель</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#111;color:#eee}
+main{max-width:920px;margin:auto;padding:16px}
+.card{background:#1c1c1e;border:1px solid #333;border-radius:12px;padding:16px;margin:12px 0}
+input,select,button,textarea{background:#2a2a2c;color:#eee;border:1px solid #444;border-radius:8px;padding:9px;margin:4px 0;width:100%;box-sizing:border-box}
+button{background:#0a84ff;border:0;cursor:pointer;width:auto;padding:9px 16px}
+button.ghost{background:#333} .row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
+small{color:#aaa}.warn{color:#ffb340}.err{color:#ff6961}table{width:100%;border-collapse:collapse}
+td,th{border-bottom:1px solid #333;padding:6px;text-align:left;font-size:14px}
+code{background:#000;padding:2px 6px;border-radius:6px;word-break:break-all}
+h2{margin:4px 0 10px}</style></head><body><main>
+<h1>model-router</h1><div id="msg"></div>
+
+<div class="card" id="lockCard">
+<h2 id="lockTitle">Хранилище</h2>
+<p><small id="cryptoInfo"></small></p>
+<input type="password" id="password" placeholder="Мастер-пароль (длинная фраза)">
+<div class="row"><button id="unlockBtn">Разблокировать</button>
+<button id="createBtn" class="ghost">Создать хранилище</button></div>
+<p><small>Пароль восстановить нельзя: потеряешь — ключи в хранилище не достать.
+Экспорт зашифрованного файла — в настройках после входа.</small></p>
+</div>
+
+<div id="panel" style="display:none">
+<div class="card"><h2>Статистика</h2><div id="stats"></div>
+<h3>Журнал запросов</h3><div id="journal"></div></div>
+
+<div class="card"><h2>Аккаунты и подписки</h2><div id="accounts"></div>
+<h3>Добавить / изменить</h3>
+<select id="preset"></select>
+<select id="type">
+<option value="api_key">API-ключ</option>
+<option value="oauth">Подписка по OAuth (где провайдер официально поддерживает)</option>
+<option value="session_token">Токен сессии вручную</option></select>
+<p class="warn" id="typeWarn" style="display:none">Внимание: использование подписки через
+неофициальный токен сессии может нарушать правила провайдера и привести к блокировке
+аккаунта. Официальный путь — API-ключ или OAuth, где он есть.</p>
+<div class="row"><input id="name" placeholder="Имя аккаунта">
+<select id="level"><option>economy</option><option>balanced</option><option>expert</option></select></div>
+<input id="base_url" placeholder="Base URL">
+<input id="model" placeholder="Модель">
+<input id="secret" type="password" placeholder="Ключ API / токен (пусто = не менять)">
+<div class="row"><input id="price_in" type="number" step="any" placeholder="Цена вход / 1M">
+<input id="price_out" type="number" step="any" placeholder="Цена выход / 1M"></div>
+<div id="oauthFields" style="display:none">
+<input id="client_id" placeholder="OAuth client_id">
+<input id="authorize_url" placeholder="OAuth authorize URL">
+<input id="token_url" placeholder="OAuth token URL">
+<input id="scope" placeholder="OAuth scope (необязательно)">
+</div>
+<label><input type="checkbox" id="enabled" checked style="width:auto"> Включён</label><br>
+<button id="saveAcc">Сохранить аккаунт</button>
+<button id="oauthBtn" class="ghost" style="display:none">Подключить подписку (OAuth)</button>
+</div>
+
+<div class="card"><h2>Доступ снаружи (серый IP → публичный адрес)</h2>
+<p class="warn">Открытый наружу роутер обязательно с ключом доступа, иначе любой
+потратит твой баланс. При включении туннеля ключ сгенерируется сам, если его нет.</p>
+<div id="tunnels"></div>
+<p><small id="tailscaleInfo"></small></p>
+<input id="ngrok_token" type="password" placeholder="Токен ngrok (сохранится в хранилище)">
+<button id="saveNgrok" class="ghost">Сохранить токен ngrok</button>
+</div>
+
+<div class="card"><h2>Настройки и хранилище</h2>
+<p><small id="cryptoInfo2"></small></p>
+<div class="row"><button id="genKey">Сгенерировать ключ доступа к роутеру</button>
+<button id="lockBtn" class="ghost">Заблокировать хранилище</button></div>
+<div id="genKeyOut"></div>
+<div class="row"><input id="idle" type="number" placeholder="Автоблокировка, минут (0 = никогда)">
+<button id="saveIdle" class="ghost">Сохранить</button></div>
+<h3>Смена мастер-пароля</h3>
+<div class="row"><input id="oldPw" type="password" placeholder="Текущий пароль">
+<input id="newPw" type="password" placeholder="Новый пароль"></div>
+<button id="changePw" class="ghost">Сменить пароль</button>
+<h3>Экспорт / импорт</h3>
+<button id="exportBtn" class="ghost">Скачать зашифрованное хранилище</button>
+<input type="file" id="importFile">
+<input id="importPw" type="password" placeholder="Пароль импортируемого хранилища">
+<button id="importBtn" class="ghost">Импортировать</button>
+</div>
+</div></main>
+<script>
+const $=id=>document.getElementById(id);
+let state=null, editId="";
+async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET",
+ headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
+ const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error?.message||r.status);return d}
+function msg(t,cls=""){$("msg").innerHTML=t?`<p class="${cls}">${t}</p>`:""}
+async function loadState(){state=await api("/api/ui/state");
+ const c=state.crypto,txt=`Шифрование хранилища: ${c.kdf} (${c.kdf_params}) + ${c.cipher}; ${c.pq_wrap}. ${c.note}.`;
+ $("cryptoInfo").textContent=txt;$("cryptoInfo2").textContent=txt;
+ $("lockTitle").textContent=state.vault_exists?"Хранилище заблокировано":"Создай хранилище";
+ $("unlockBtn").style.display=state.vault_exists?"":"none";
+ $("createBtn").style.display=state.vault_exists?"none":"";
+ const sel=$("preset");sel.innerHTML=state.presets.map(p=>`<option value="${p.id}">${p.name}</option>`).join("");
+ applyPreset();
+ if(state.vault_unlocked){$("lockCard").style.display="none";$("panel").style.display="";refresh()}
+}
+function applyPreset(){const p=state.presets.find(x=>x.id===$("preset").value);
+ if(p){$("base_url").value=p.base_url;$("model").placeholder="Модель, например "+p.model_hint}}
+$("preset").onchange=applyPreset;
+$("type").onchange=()=>{const t=$("type").value;
+ $("typeWarn").style.display=t==="session_token"?"":"none";
+ $("oauthFields").style.display=t==="oauth"?"":"none";
+ $("oauthBtn").style.display=t==="oauth"?"":"none";
+ $("secret").style.display=t==="oauth"?"none":""};
+$("unlockBtn").onclick=async()=>{try{await api("/api/ui/unlock",{password:$("password").value});msg("");loadState()}catch(e){msg(e.message,"err")}};
+$("createBtn").onclick=async()=>{try{await api("/api/ui/create",{password:$("password").value});msg("Хранилище создано");loadState()}catch(e){msg(e.message,"err")}};
+$("lockBtn").onclick=async()=>{await api("/api/ui/lock",{});location.reload()};
+async function refresh(){
+ const st=await api("/api/ui/stats"),s=st.summary;
+ $("stats").innerHTML=`Запросов: ${s.requests} (успешных ${s.successes}, ошибок ${s.failures})<br>
+ Стоимость: ${s.total_cost.toFixed(6)} · на expert было бы ${s.expert_cost_estimate.toFixed(6)} ·
+ сэкономлено ${s.saved_vs_expert.toFixed(6)}<br>`+
+ Object.entries(s.count_by_level||{}).map(([k,v])=>`${k}: ${v}`).join(" · ");
+ $("journal").innerHTML="<table><tr><th>Время</th><th>Алиас</th><th>Провайдер/модель</th><th>Токены</th><th>Стоимость</th></tr>"+
+ (st.journal||[]).slice().reverse().map(r=>`<tr><td>${r.time||""}</td><td>${r.alias}</td>
+ <td>${r.provider||""}/${r.model||""}${r.success?"":" ❌"}</td>
+ <td>${r.prompt_tokens||0}+${r.output_tokens||0}</td><td>${(r.cost||0).toFixed(6)}</td></tr>`).join("")+"</table>";
+ const acc=await api("/api/ui/accounts");
+ $("accounts").innerHTML=acc.accounts.length?"<table><tr><th>Имя</th><th>Тип</th><th>Модель</th><th>Уровень</th><th></th></tr>"+
+ acc.accounts.map(a=>`<tr><td>${a.name}</td><td>${a.type}</td><td>${a.model}</td><td>${a.level}</td>
+ <td><button class="ghost" onclick="editAcc('${a.id}')">Изменить</button>
+ <button class="ghost" onclick="delAcc('${a.id}')">Удалить</button></td></tr>`).join("")+"</table>"
+ :"<p><small>Аккаунтов пока нет. Добавь первый ниже: пресеты economy/balanced/expert задаются уровнем аккаунта.</small></p>";
+ window._acc=acc.accounts;
+ const t=await api("/api/ui/tunnels");
+ $("tailscaleInfo").textContent=t.tailscale+(t.router_key_set?" · ключ доступа задан":" · ключа доступа пока нет");
+ $("tunnels").innerHTML=t.tunnels.map(x=>`<p><b>${x.kind}</b>: ${x.running?"включён":"выключен"}
+ ${x.url?`— <code>${x.url}</code>`:""} ${x.note?`<small>${x.note}</small>`:""}
+ <button class="ghost" onclick="tunnel('${x.kind}',${x.running})">${x.running?"Выключить":"Включить"}</button></p>`).join("");
+}
+window.editAcc=id=>{const a=window._acc.find(x=>x.id===id);if(!a)return;editId=id;
+ $("preset").value=a.preset;$("type").value=a.type;$("type").onchange();
+ $("name").value=a.name;$("level").value=a.level;$("base_url").value=a.base_url;
+ $("model").value=a.model;$("price_in").value=a.price_in_per_1m;$("price_out").value=a.price_out_per_1m;
+ $("enabled").checked=a.enabled;msg("Редактируешь аккаунт "+a.name)};
+window.delAcc=async id=>{if(confirm("Удалить аккаунт?")){await api("/api/ui/accounts/delete",{id});refresh()}};
+window.tunnel=async(kind,running)=>{try{
+ if(running){await api("/api/ui/tunnels/stop",{kind})}
+ else{const d=await api("/api/ui/tunnels/start",{kind});
+  if(d.generated_key)msg("Сгенерирован ключ доступа к роутеру, сохрани его: "+d.generated_key,"warn");
+  if(d.tunnel?.url)msg("Публичный адрес: "+d.tunnel.url+" — клиенты снаружи: Base URL "+d.tunnel.url+"/v1 и ключ доступа как API key","warn")}
+ refresh()}catch(e){msg(e.message,"err")}};
+$("saveAcc").onclick=async()=>{try{const p=state.presets.find(x=>x.id===$("preset").value);
+ const d=await api("/api/ui/accounts",{id:editId,name:$("name").value,preset:$("preset").value,
+ type:$("type").value,kind:p?p.kind:"openai",base_url:$("base_url").value,model:$("model").value,
+ level:$("level").value,secret:$("secret").value,client_id:$("client_id").value,
+ token_url:$("token_url").value,price_in_per_1m:parseFloat($("price_in").value)||0,
+ price_out_per_1m:parseFloat($("price_out").value)||0,enabled:$("enabled").checked});
+ editId=d.id;msg("Аккаунт сохранён в зашифрованное хранилище");refresh()}catch(e){msg(e.message,"err")}};
+$("oauthBtn").onclick=async()=>{try{if(!editId){msg("Сначала сохрани аккаунт, потом подключай OAuth","err");return}
+ const d=await api("/api/ui/oauth/start",{account_id:editId,authorize_url:$("authorize_url").value,scope:$("scope").value});
+ msg("Redirect URI для провайдера: "+d.redirect_uri);location.href=d.authorize_url}catch(e){msg(e.message,"err")}};
+$("saveNgrok").onclick=async()=>{await api("/api/ui/settings",{ngrok_token:$("ngrok_token").value});msg("Токен ngrok сохранён в хранилище")};
+$("genKey").onclick=async()=>{const d=await api("/api/ui/settings",{generate_key:true});
+ $("genKeyOut").innerHTML="Ключ доступа (показывается один раз): <code>"+d.generated_key+"</code>"};
+$("saveIdle").onclick=async()=>{await api("/api/ui/settings",{idle_lock_min:parseInt($("idle").value)||0});msg("Сохранено")};
+$("changePw").onclick=async()=>{try{await api("/api/ui/change-password",{old:$("oldPw").value,new:$("newPw").value});msg("Пароль сменён")}catch(e){msg(e.message,"err")}};
+$("exportBtn").onclick=()=>location.href="/api/ui/export";
+$("importBtn").onclick=async()=>{const f=$("importFile").files[0];if(!f)return;
+ const vault=JSON.parse(await f.text());
+ try{await api("/api/ui/import",{password:$("importPw").value,vault});msg("Хранилище импортировано");loadState()}catch(e){msg(e.message,"err")}};
+loadState().catch(e=>msg(e.message,"err"));
+</script></body></html>
