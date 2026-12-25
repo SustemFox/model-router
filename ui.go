@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -51,6 +52,11 @@ func (s *server) registerUI(mux *http.ServeMux) {
 	mux.HandleFunc("/api/ui/tunnels/stop", s.uiAuth(s.uiTunnelStop))
 	mux.HandleFunc("/api/ui/oauth/start", s.uiAuth(s.uiOAuthStart))
 	mux.HandleFunc("/api/ui/oauth/callback", s.uiOAuthCallback)
+	mux.HandleFunc("/api/ui/oauth/paste", s.uiAuth(s.uiOAuthPaste))
+	mux.HandleFunc("/api/ui/oauth/device-poll", s.uiAuth(s.uiDevicePoll))
+	mux.HandleFunc("/api/ui/prices", s.uiAuth(s.uiPrices))
+	mux.HandleFunc("/api/ui/prices/update", s.uiAuth(s.uiPricesUpdate))
+	mux.HandleFunc("/api/ui/proxy/check", s.uiAuth(s.uiProxyCheck))
 }
 
 func jsonOut(w http.ResponseWriter, v any) {
@@ -99,6 +105,9 @@ func (s *server) uiState(w http.ResponseWriter, r *http.Request) {
 		"vault_unlocked": s.vault.unlocked(),
 		"crypto":         CryptoInfo(),
 		"presets":        presets,
+		"oauth_profiles": oauthProfiles,
+		"oauth_warning":  oauthRiskWarning,
+		"prices":         s.prices.info(),
 		"aliases":        aliases,
 		"listen":         s.cfg.Listen,
 	})
@@ -179,6 +188,31 @@ func (s *server) uiAccounts(w http.ResponseWriter, r *http.Request) {
 	if a.Type == "" {
 		a.Type = "api_key"
 	}
+	if a.Type == "oauth" {
+		if p := oauthProfileByID(a.ClientProfile); p != nil && p.Flow != "manual" {
+			// готовые значения профиля; ручные поля пользователя не затираем
+			if a.ClientID == "" {
+				a.ClientID = p.ClientID
+			}
+			if a.AuthorizeURL == "" {
+				a.AuthorizeURL = p.AuthorizeURL
+			}
+			if a.TokenURL == "" {
+				a.TokenURL = p.TokenURL
+			}
+			if a.Scope == "" {
+				a.Scope = p.Scope
+			}
+			if a.RedirectURI == "" {
+				a.RedirectURI = p.RedirectURI
+			}
+		}
+	}
+	if a.PriceIn == 0 && a.PriceOut == 0 {
+		if p, ok := s.prices.lookup(a.Model); ok {
+			a.PriceIn, a.PriceOut = p.In, p.Out
+		}
+	}
 	err := s.vault.withData(true, func(d *vaultData) error {
 		if a.ID == "" {
 			a.ID = randomToken(9)
@@ -192,6 +226,9 @@ func (s *server) uiAccounts(w http.ResponseWriter, r *http.Request) {
 				}
 				if a.Refresh == "" {
 					a.Refresh = d.Accounts[i].Refresh
+				}
+				if a.ProxyURL == "" {
+					a.ProxyURL = d.Accounts[i].ProxyURL // пустой прокси = не менять
 				}
 				d.Accounts[i] = a
 				return nil
@@ -374,9 +411,7 @@ func (s *server) uiTunnelStop(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) uiOAuthStart(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		AccountID    string `json:"account_id"`
-		AuthorizeURL string `json:"authorize_url"`
-		Scope        string `json:"scope"`
+		AccountID string `json:"account_id"`
 	}
 	readJSON(r, &in)
 	var acc *Account
@@ -390,16 +425,111 @@ func (s *server) uiOAuthStart(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if acc == nil {
-		writeJSONError(w, 400, "аккаунт не найден: сначала сохрани аккаунт типа oauth с client_id и token URL")
+		writeJSONError(w, 400, "аккаунт не найден: сначала сохрани аккаунт")
 		return
 	}
-	redirect := "http://" + s.cfg.Listen + "/api/ui/oauth/callback"
-	u, err := s.oauthStart(acc.ID, in.AuthorizeURL, acc.ClientID, in.Scope, redirect)
+	prof := oauthProfileByID(acc.ClientProfile)
+	if prof != nil && prof.Flow == "device" {
+		out, err := s.deviceStart(acc, prof)
+		if err != nil {
+			writeJSONError(w, 400, err.Error())
+			return
+		}
+		out["flow"] = "device"
+		out["warning"] = oauthRiskWarning
+		jsonOut(w, out)
+		return
+	}
+	redirect := acc.RedirectURI
+	if redirect == "" {
+		redirect = "http://" + s.cfg.Listen + "/api/ui/oauth/callback"
+	}
+	var extra map[string]string
+	if prof != nil {
+		extra = prof.Extra
+		if prof.LoopbackPort > 0 {
+			path := "/callback"
+			if prof.ID == "codex" || prof.ID == "openai" {
+				path = "/auth/callback"
+			}
+			s.loopbackListener(prof.LoopbackPort, path)
+		}
+	}
+	u, err := s.oauthStartExtra(acc.ID, acc.ClientProfile, acc.AuthorizeURL, acc.ClientID, acc.Scope, redirect, extra)
 	if err != nil {
 		writeJSONError(w, 400, err.Error())
 		return
 	}
-	jsonOut(w, map[string]any{"authorize_url": u, "redirect_uri": redirect})
+	flow := "code"
+	if prof != nil {
+		flow = prof.Flow
+	}
+	jsonOut(w, map[string]any{"authorize_url": u, "redirect_uri": redirect,
+		"flow": flow, "warning": oauthRiskWarning})
+}
+
+// uiOAuthPaste: Claude показывает код на своей странице — пользователь
+// вставляет его (или весь callback URL) в панель.
+func (s *server) uiOAuthPaste(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Code string `json:"code"`
+	}
+	readJSON(r, &in)
+	code, state := in.Code, ""
+	if strings.Contains(code, "code=") {
+		if u, err := parseCallbackURL(code); err == nil {
+			code, state = u[0], u[1]
+		}
+	}
+	if state == "" {
+		// берём единственную свежую pending-сессию
+		s.oauthMu.Lock()
+		for st, p := range s.oauth {
+			if time.Since(p.created) < 15*time.Minute {
+				state = st
+			}
+		}
+		s.oauthMu.Unlock()
+	}
+	if err := s.oauthCallback(code, state, ""); err != nil {
+		writeJSONError(w, 400, err.Error())
+		return
+	}
+	jsonOut(w, map[string]any{"ok": true})
+}
+
+func parseCallbackURL(raw string) ([2]string, error) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return [2]string{}, err
+	}
+	return [2]string{u.Query().Get("code"), u.Query().Get("state")}, nil
+}
+
+func (s *server) uiDevicePoll(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		DeviceID string `json:"device_id"`
+	}
+	readJSON(r, &in)
+	done, err := s.devicePoll(in.DeviceID)
+	if err != nil {
+		writeJSONError(w, 400, err.Error())
+		return
+	}
+	jsonOut(w, map[string]any{"done": done})
+}
+
+func (s *server) uiPrices(w http.ResponseWriter, r *http.Request) {
+	jsonOut(w, s.prices.info())
+}
+
+func (s *server) uiPricesUpdate(w http.ResponseWriter, r *http.Request) {
+	n, err := s.prices.updateFromCatalog(s.client, pricesCatalogURL)
+	if err != nil {
+		writeJSONError(w, 502, "не удалось обновить цены: "+err.Error())
+		return
+	}
+	jsonOut(w, map[string]any{"ok": true, "models": n, "prices": s.prices.info()})
 }
 
 func (s *server) uiOAuthCallback(w http.ResponseWriter, r *http.Request) {
@@ -411,4 +541,34 @@ func (s *server) uiOAuthCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	io.WriteString(w, "<p>Подписка подключена, токены сохранены в хранилище.</p><p><a href=\"/ui\">Вернуться в панель</a></p>")
+}
+
+func (s *server) uiProxyCheck(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		ProxyURL  string `json:"proxy_url"`
+		AccountID string `json:"account_id"`
+		TestURL   string `json:"test_url"`
+	}
+	readJSON(r, &in)
+	proxyURL := in.ProxyURL
+	if proxyURL == "" && in.AccountID != "" {
+		s.vault.withData(false, func(d *vaultData) error {
+			for _, a := range d.Accounts {
+				if a.ID == in.AccountID {
+					proxyURL = a.ProxyURL
+				}
+			}
+			return nil
+		})
+	}
+	if proxyURL == "" {
+		writeJSONError(w, 400, "укажи прокси или сохрани аккаунт с прокси")
+		return
+	}
+	out, err := s.checkProxy(proxyURL, in.TestURL)
+	if err != nil {
+		writeJSONError(w, 502, err.Error())
+		return
+	}
+	jsonOut(w, map[string]any{"ok": true, "proxy": maskProxy(proxyURL), "result": out})
 }
