@@ -13,15 +13,19 @@ import (
 //go:embed ui.html
 var uiHTML []byte
 
+// Пресеты для карточек провайдеров в UI (по образцу OmniRoute: карточка
+// с иконкой и одной кнопкой). model_default подставляется сам, чтобы
+// обычному пользователю не надо было знать точное имя модели;
+// oauth_profile — готовый профиль подписки для этого провайдера.
 var presets = []map[string]any{
-	{"id": "openai", "name": "OpenAI (GPT)", "kind": "openai", "base_url": "https://api.openai.com/v1", "model_hint": "gpt-…"},
-	{"id": "anthropic", "name": "Anthropic Claude", "kind": "anthropic", "base_url": "https://api.anthropic.com", "model_hint": "claude-…"},
-	{"id": "xai", "name": "xAI Grok", "kind": "openai", "base_url": "https://api.x.ai/v1", "model_hint": "grok-…"},
-	{"id": "gemini", "name": "Google Gemini", "kind": "gemini", "base_url": "https://generativelanguage.googleapis.com", "model_hint": "gemini-…"},
-	{"id": "deepseek", "name": "DeepSeek", "kind": "openai", "base_url": "https://api.deepseek.com/v1", "model_hint": "deepseek-…"},
-	{"id": "glm", "name": "GLM (Zhipu)", "kind": "openai", "base_url": "https://open.bigmodel.cn/api/paas/v4", "model_hint": "glm-…"},
-	{"id": "plusvibe", "name": "plusvibeapi", "kind": "openai", "base_url": "https://plusvibeapi.ru/v1", "model_hint": "deepseek-v4-flash-0731:free"},
-	{"id": "custom", "name": "Произвольный OpenAI-совместимый", "kind": "openai", "base_url": "", "model_hint": ""},
+	{"id": "plusvibe", "name": "plusvibeapi", "kind": "openai", "base_url": "https://plusvibeapi.ru/v1", "model_hint": "deepseek-v4-flash-0731:free", "model_default": "deepseek-v4-flash-0731:free", "icon": "P", "color": "#6c5ce7", "tagline": "Агрегатор: GPT, Claude, DeepSeek и бесплатные модели", "oauth_profile": ""},
+	{"id": "openai", "name": "OpenAI (GPT)", "kind": "openai", "base_url": "https://api.openai.com/v1", "model_hint": "gpt-…", "model_default": "gpt-6.2-sol", "icon": "O", "color": "#10a37f", "tagline": "Подписка ChatGPT или API-ключ", "oauth_profile": "codex"},
+	{"id": "anthropic", "name": "Anthropic Claude", "kind": "anthropic", "base_url": "https://api.anthropic.com", "model_hint": "claude-…", "model_default": "claude-sonnet-5", "icon": "C", "color": "#d97757", "tagline": "Подписка Claude или API-ключ", "oauth_profile": "claude-code"},
+	{"id": "xai", "name": "xAI Grok", "kind": "openai", "base_url": "https://api.x.ai/v1", "model_hint": "grok-…", "model_default": "grok-4.7", "icon": "X", "color": "#e8e8e8", "tagline": "Подписка Grok или API-ключ", "oauth_profile": "grok"},
+	{"id": "gemini", "name": "Google Gemini", "kind": "gemini", "base_url": "https://generativelanguage.googleapis.com", "model_hint": "gemini-…", "model_default": "gemini-3.8-flash", "icon": "G", "color": "#4285f4", "tagline": "Google-аккаунт или API-ключ", "oauth_profile": "gemini-cli"},
+	{"id": "deepseek", "name": "DeepSeek", "kind": "openai", "base_url": "https://api.deepseek.com/v1", "model_hint": "deepseek-…", "model_default": "deepseek-v4-pro", "icon": "D", "color": "#4d6bfe", "tagline": "Дешёвые сильные модели, API-ключ", "oauth_profile": ""},
+	{"id": "glm", "name": "GLM (Zhipu)", "kind": "openai", "base_url": "https://open.bigmodel.cn/api/paas/v4", "model_hint": "glm-…", "model_default": "glm-5.2", "icon": "Z", "color": "#3859ff", "tagline": "API-ключ, есть бесплатные модели", "oauth_profile": ""},
+	{"id": "custom", "name": "Свой провайдер", "kind": "openai", "base_url": "", "model_hint": "", "model_default": "", "icon": "+", "color": "#555", "tagline": "Любой OpenAI-совместимый адрес", "oauth_profile": "custom"},
 }
 
 func (s *server) registerUI(mux *http.ServeMux) {
